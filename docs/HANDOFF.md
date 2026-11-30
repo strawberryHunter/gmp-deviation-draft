@@ -1,7 +1,7 @@
 # HANDOFF — 현재 상태와 다음 할 일
 
 > 작업이 끝날 때마다 갱신합니다 (규칙: [`CLAUDE.md`](../CLAUDE.md)).
-> **마지막 갱신: 2026-11-30** · 기준 브랜치 `main` · 테스트 326개 통과 + 웹 화면 검사(엔진 48 · 실제 입력 20 · 화면) · **CI 통과 시 Claude가 자동 머지** (CI 6개: Ubuntu Python 3.10–3.13, Windows 3.12, web) · 도구 버전 `devdraft 0.5.0`
+> **마지막 갱신: 2026-11-30** · 기준 브랜치 `main` · 테스트 329개 통과 + 웹 화면 검사(엔진 48 · 실제 입력 20 · 화면) · **CI 통과 시 Claude가 자동 머지** (CI 6개: Ubuntu Python 3.10–3.13, Windows 3.12, web) · 도구 버전 `devdraft 0.5.0`
 >
 > **프로젝트 목적: 입사 포트폴리오.** 실제 회사 도입이 아니므로 회사 SOP·사내 적격성 평가는 범위 밖입니다. 우선순위는 "검토자가 처음 1분에 보고 이해하는가"입니다.
 
@@ -90,6 +90,7 @@
 | [#42](https://github.com/strawberryHunter/gmp-deviation-draft/pull/42) | MIT 라이선스 추가 (사용자 결정), README에 외부 구성 요소의 라이선스 안내 |
 | [#43](https://github.com/strawberryHunter/gmp-deviation-draft/pull/43) | README 맨 위에 공개된 포트폴리오 페이지·브라우저 화면 링크, 실제 입력 시험 수 18 → 20 정정 |
 | [#44](https://github.com/strawberryHunter/gmp-deviation-draft/pull/44) | HANDOFF: 실제 화면의 저장 버튼 두 개(Word, Word 전체 .zip)를 사용자가 확인 |
+| [#45](https://github.com/strawberryHunter/gmp-deviation-draft/pull/45) | Python 3.10 미만이면 CLI와 pytest가 첫 줄에서 한 줄 안내 후 멈춤 (macOS 기본 python3 3.9.6에서 새로 받아 실행해 보고 찾음) |
 
 ## 3. 사용자가 해야 할 일 — Claude가 대신할 수 없는 것
 

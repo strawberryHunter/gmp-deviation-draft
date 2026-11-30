@@ -20,7 +20,7 @@ GMP deviation 보고서 **초안** 도우미 사용법입니다. QA 담당자가
 **① Python 3.10 이상 설치**
 
 - Windows: [python.org](https://www.python.org/downloads/)에서 설치합니다. 설치 첫 화면에서 **"Add python.exe to PATH"를 꼭 체크**합니다.
-- macOS: [python.org](https://www.python.org/downloads/)에서 설치합니다.
+- macOS: [python.org](https://www.python.org/downloads/)에서 설치합니다. macOS에 기본으로 있는 `python3`는 3.9라서 그대로는 실행되지 않습니다.
 - 확인: 터미널(Windows는 PowerShell)에서 `python --version` → `Python 3.10` 이상이면 됩니다.
   - Windows에서 Microsoft Store가 열리거나 `python`을 못 찾으면 `py --version`을 써 보고, 되면 이 문서의 `python`을 모두 `py`로 바꿔 씁니다.
   - macOS에서 `python`을 못 찾으면 `python3`로 바꿔 씁니다.
@@ -416,7 +416,7 @@ python -m devdraft.cli --check-history --history /사내경로/deviation_history
 |---|---|
 | `0` | 모든 양식의 초안을 만들었음 / `--check-history`: 오류 없음 |
 | `1` | 1건 이상 거부됨 (나머지 건의 초안과 요약표는 만들어짐) / `--check-history`: 오류 있음 |
-| `2` | `config/rules.yaml` 또는 이력 파일을 쓸 수 없음, 잘못된 옵션 — 아무 초안도 만들지 않음 |
+| `2` | `config/rules.yaml` 또는 이력 파일을 쓸 수 없음, 잘못된 옵션, Python 3.10 미만 — 아무 초안도 만들지 않음 |
 
 ---
 

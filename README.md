@@ -120,6 +120,8 @@ GxP 문서에서 가장 위험한 것은 **조사로 뒷받침되지 않은 그�
 
 ## 빠른 실행
 
+Python 3.10 이상이 필요합니다. macOS에 기본으로 있는 `python3`는 3.9라서 [python.org](https://www.python.org/downloads/)에서 새로 설치합니다 (3.9에서는 안내 한 줄을 보이고 멈춤).
+
 ```bash
 python -m pip install -r requirements.txt
 python -m pytest -q
@@ -131,7 +133,7 @@ python -m devdraft.cli data/synthetic/showcase/*.yaml --docx --summary --today 2
 
 ## 검증
 
-- 테스트 326개 — GitHub Actions에서 Ubuntu Python 3.10–3.13, Windows 3.12로 PR마다 실행
+- 테스트 329개 — GitHub Actions에서 Ubuntu Python 3.10–3.13, Windows 3.12로 PR마다 실행
 - 웹 화면: 엔진 테스트 48개 + 실제 입력 테스트 20개 + 화면 검사 (콘솔 오류 0, 외부 요청 0, 1280·390px, 라이트·다크) — 같은 CI에서 Chrome으로 실행
 - 튜토리얼에 실린 명령 출력·입력 파일·초안 발췌가 실제와 같은지 테스트가 대조
 - 같은 입력이면 바이트 단위로 같은 초안 (생성 근거의 SHA-256으로 대조 가능)
