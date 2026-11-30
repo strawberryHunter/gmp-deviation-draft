@@ -38,7 +38,7 @@
 | 한국어 Windows에서 출력을 파일로 저장할 때(cp949) 오류로 멈추던 문제 | ✅ 수정, CI에 Windows PowerShell 실행 단계 추가 |
 | 빈 양식 만들기 `--new 번호` (Windows·macOS 같은 명령), 설치 안내(ZIP·Python·자주 나는 오류) | ✅ |
 | 양식에 따옴표 없이 적은 숫자 모양 값(배치 0412 등)을 적힌 그대로 초안에 표시 | ✅ (이전에는 266으로 바뀌고 오류로 종료) |
-| 브라우저 화면 `web/` — 여러 건 관리, 빠진 항목·제안 등급·반복 건·보고 기한, Word 내보내기, YAML 가져오기. CLI 결과와 대조 테스트 | ✅ 게시본: [Deviation 초안 데스크](https://claude.ai/artifact/VJ8bu7udsNNDWp5wUyrzbt) (링크 공개, 2026-11-30) — **실제 화면에서 Word 저장은 사용자 확인 필요** |
+| 브라우저 화면 `web/` — 여러 건 관리, 빠진 항목·제안 등급·반복 건·보고 기한, Word 내보내기, YAML 가져오기. CLI 결과와 대조 테스트 | ✅ 게시본: [Deviation 초안 데스크](https://claude.ai/artifact/VJ8bu7udsNNDWp5wUyrzbt) (링크 공개, 2026-11-30) — 실제 화면에서 Word·zip 저장 확인 (사용자, 2026-11-30) |
 | 같은 항목을 두 번 적은 양식·rules.yaml 거부 | ✅ (이전에는 뒤의 값이 말없이 쓰여 등급이 바뀜) |
 | 회사 실제 SOP 반영 | — 포트폴리오라 범위 밖 (공개 SOP 예시로 방법을 보여 줌) |
 
@@ -89,6 +89,7 @@
 | [#41](https://github.com/strawberryHunter/gmp-deviation-draft/pull/41) | 문서: 저장소 공개 전환을 HANDOFF에 반영 (공개 후 확인한 것, 남은 선택 항목: 주제 태그·라이선스) |
 | [#42](https://github.com/strawberryHunter/gmp-deviation-draft/pull/42) | MIT 라이선스 추가 (사용자 결정), README에 외부 구성 요소의 라이선스 안내 |
 | [#43](https://github.com/strawberryHunter/gmp-deviation-draft/pull/43) | README 맨 위에 공개된 포트폴리오 페이지·브라우저 화면 링크, 실제 입력 시험 수 18 → 20 정정 |
+| [#44](https://github.com/strawberryHunter/gmp-deviation-draft/pull/44) | HANDOFF: 실제 화면의 저장 버튼 두 개(Word, Word 전체 .zip)를 사용자가 확인 |
 
 ## 3. 사용자가 해야 할 일 — Claude가 대신할 수 없는 것
 
@@ -99,7 +100,7 @@
   - 공개 상태에서는 `CLAUDE.md`·이 문서·커밋 작성자(Claude)도 보입니다. 저장소 설정은 Claude가 바꿀 수 없습니다 (권한 장치가 막음)
 - [x] **⓪-2 포트폴리오 페이지·브라우저 화면 공유** — 2026-11-30 사용자가 두 페이지 모두 링크 공유를 켬. 포트폴리오 페이지는 로그인하지 않은 시크릿 창에서 열리는 것을 사용자가 확인. README 맨 위에 두 링크를 넣음 (#43). 면접 준비 노트는 비공개 그대로 둠. (Claude 쪽 아티팩트 조회 정보는 링크 공유를 보여 주지 않으므로, 공개 여부는 시크릿 창으로 확인)
 
-- [ ] **⓪-3 웹 화면에서 저장 버튼 두 개 눌러 보기** — 게시된 "Deviation 초안 데스크"에서 예시 불러오기 → ① 카드 열기 → 내보내기 → Word, ② 왼쪽 메뉴 내보내기 → Word 전체 저장 (.zip). 저장 확인 창이 뜨고 파일이 받아지는지만 알려 주세요. Claude 세션에는 claude.ai에 로그인된 브라우저 도구가 없어 이 버튼만은 직접 누르지 못했습니다 (2026-11-26). 대신 저장 기능의 공식 규격(허용 확장자, 거절 코드)을 그대로 따르는 대역으로 시험했고, 받은 파일의 모양은 Microsoft Word 16.89로 열어 확인했습니다 (표 폭·여백, 검정 굵은 제목, Arial + 맑은 고딕, 3쪽).
+- [x] **⓪-3 웹 화면에서 저장 버튼 두 개 눌러 보기** — 2026-11-30 사용자가 공개된 "Deviation 초안 데스크"에서 ① 카드 → 내보내기 → Word, ② 왼쪽 메뉴 내보내기 → Word 전체 저장 (.zip)을 눌러 두 파일 모두 받아지는 것을 확인. (Claude 세션에는 claude.ai에 로그인된 브라우저 도구가 없어 그동안은 저장 기능 규격을 따르는 대역으로만 시험했음)
 
   1. 바로 볼 수 있는 렌더링 결과: [`sample_output/showcase/`](../sample_output/showcase/)의 PDF (Microsoft Word가 그린 것, A4). Word 원본이 필요하면 "프롬프트 A". 미리보기를 다시 만들 때는 `python scripts/make_showcase.py --word` (macOS + Word, PyMuPDF 또는 poppler 필요)
   2. 확인할 것: 모든 쪽 머리글의 빨간 "초안 — 승인 문서 아님" · 빈칸 노란 강조 · 한글이 맑은 고딕으로 보이는지
