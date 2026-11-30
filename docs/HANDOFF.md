@@ -91,6 +91,8 @@
 | [#43](https://github.com/strawberryHunter/gmp-deviation-draft/pull/43) | README 맨 위에 공개된 포트폴리오 페이지·브라우저 화면 링크, 실제 입력 시험 수 18 → 20 정정 |
 | [#44](https://github.com/strawberryHunter/gmp-deviation-draft/pull/44) | HANDOFF: 실제 화면의 저장 버튼 두 개(Word, Word 전체 .zip)를 사용자가 확인 |
 | [#45](https://github.com/strawberryHunter/gmp-deviation-draft/pull/45) | Python 3.10 미만이면 CLI와 pytest가 첫 줄에서 한 줄 안내 후 멈춤 (macOS 기본 python3 3.9.6에서 새로 받아 실행해 보고 찾음) |
+| [#46](https://github.com/strawberryHunter/gmp-deviation-draft/pull/46) | 브라우저 화면: 빈 칸의 입력 예를 "예: QC 분석원"처럼 "예: "로 시작 (자동완성 ▼가 붙은 빈 발견자 칸이 이미 고른 값처럼 보였음), 화면 점검에 같은 규칙 추가, 게시본 V24 |
+| [#47](https://github.com/strawberryHunter/gmp-deviation-draft/pull/47) | HANDOFF·DECISIONS 갱신 (#46) |
 
 ## 3. 사용자가 해야 할 일 — Claude가 대신할 수 없는 것
 
