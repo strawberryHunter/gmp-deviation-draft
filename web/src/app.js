@@ -31,8 +31,9 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
   const CAT_ICON = { equipment: "wrench", environmental_monitoring: "wind", documentation: "file-text", process_parameter: "sliders-horizontal",
     material: "package", personnel: "users", utilities: "droplets", none: "tag" };
   const VIEWS = ["drafts", "recurrence", "export", "guide"];
-  const PLACEHOLDER = { id: "DEV-2026-2301", title: "무엇이 기준과 달랐는지", site: "Plant A", area: "QC Lab", product: "제품명 또는 N/A", batch: "배치 번호 또는 N/A",
-    equipment_id: "HPLC-07", process_step: "Release testing", detected_by: "QC 분석원", description: "관찰한 사실, 기록된 수치, 시각", immediate_actions: "수행한 조치, 통보 대상과 시각" };
+  // Example values start with "예: " so an empty field (most have a suggestion list and a ▼) never reads as already filled.
+  const PLACEHOLDER = { id: "예: DEV-2026-2301", title: "무엇이 기준과 달랐는지", site: "예: Plant A", area: "예: QC Lab", product: "제품명 또는 N/A", batch: "배치 번호 또는 N/A",
+    equipment_id: "예: HPLC-07", process_step: "예: Release testing", detected_by: "예: QC 분석원", description: "관찰한 사실, 기록된 수치, 시각", immediate_actions: "수행한 조치, 통보 대상과 시각" };
   // Why each field is needed (one line) and what it rests on.
   const HELP = {
     synthetic: ["연습용 표시", "초안 모든 쪽에 '합성 데이터' 표시 · 예시 이력 사용 가능"],

@@ -45,9 +45,12 @@ for (const [name, go] of Object.entries(SCREENS)) {
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         font: document.fonts.check('15px "Pretendard"'),
         sizes: [...new Set([...document.querySelectorAll("body *")].filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).map(e => getComputedStyle(e).fontSize))].sort(),
+        // An empty field with a suggestion list (▼) must not show an example that looks like a chosen value.
+        valueLike: [...document.querySelectorAll("input[list], #f-id")].filter(e => e.offsetParent && !e.value && e.placeholder && !e.placeholder.startsWith("예: ")).map(e => e.id + " = " + e.placeholder),
         weights: [...new Set([...document.querySelectorAll("body *")].filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).map(e => getComputedStyle(e).fontWeight))].sort(),
       }));
       if (m.overflow > 0) problems.push(`${tag}: page scrolls sideways by ${m.overflow}px`);
+      if (m.valueLike.length) problems.push(`${tag}: empty field shows an example that reads as a value: ${m.valueLike.join(", ")}`);
       if (!m.font) problems.push(`${tag}: Pretendard not loaded`);
       const badSize = m.sizes.filter(s => !["13px", "15px", "17px", "19px", "24px", "32px"].includes(s));
       if (badSize.length) problems.push(`${tag}: font sizes outside the scale: ${badSize.join(" ")}`);
@@ -59,5 +62,5 @@ for (const [name, go] of Object.entries(SCREENS)) {
   }
 }
 await browser.close();
-console.log(problems.length ? "PROBLEMS\n" + problems.join("\n") : "screens ok: console errors 0 · outside requests 0 · no sideways scroll · type scale ok");
+console.log(problems.length ? "PROBLEMS\n" + problems.join("\n") : "screens ok: console errors 0 · outside requests 0 · no sideways scroll · type scale ok · empty fields show 예: examples");
 process.exit(problems.length ? 1 : 0);
