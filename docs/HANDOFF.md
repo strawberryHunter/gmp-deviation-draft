@@ -1,7 +1,7 @@
 # HANDOFF — 현재 상태와 다음 할 일
 
 > 작업이 끝날 때마다 갱신합니다 (규칙: [`CLAUDE.md`](../CLAUDE.md)).
-> **마지막 갱신: 2026-11-27** · 기준 브랜치 `main` · 테스트 326개 통과 + 웹 화면 검사(엔진 48 · 실제 입력 20 · 화면) · **CI 통과 시 Claude가 자동 머지** (CI 6개: Ubuntu Python 3.10–3.13, Windows 3.12, web) · 도구 버전 `devdraft 0.5.0`
+> **마지막 갱신: 2026-11-30** · 기준 브랜치 `main` · 테스트 326개 통과 + 웹 화면 검사(엔진 48 · 실제 입력 20 · 화면) · **CI 통과 시 Claude가 자동 머지** (CI 6개: Ubuntu Python 3.10–3.13, Windows 3.12, web) · 도구 버전 `devdraft 0.5.0`
 >
 > **프로젝트 목적: 입사 포트폴리오.** 실제 회사 도입이 아니므로 회사 SOP·사내 적격성 평가는 범위 밖입니다. 우선순위는 "검토자가 처음 1분에 보고 이해하는가"입니다.
 
@@ -87,6 +87,7 @@
 | [#39](https://github.com/strawberryHunter/gmp-deviation-draft/pull/39) | Word 초안에서 제안 등급과 근거 목록이 다른 쪽으로 갈리지 않게 (CLI·웹). CLI: 표 뒤 빈 줄을 얇게, 부록은 한 쪽에. 미리보기 다시 그림 |
 | [#40](https://github.com/strawberryHunter/gmp-deviation-draft/pull/40) | 문서: HANDOFF의 "사용자가 해야 할 일"을 지금 상태로 (브랜치 정리 끝, 포트폴리오 페이지에서 면접 준비를 분리, 저장 버튼 확인 2개) |
 | [#41](https://github.com/strawberryHunter/gmp-deviation-draft/pull/41) | 문서: 저장소 공개 전환을 HANDOFF에 반영 (공개 후 확인한 것, 남은 선택 항목: 주제 태그·라이선스) |
+| [#42](https://github.com/strawberryHunter/gmp-deviation-draft/pull/42) | MIT 라이선스 추가 (사용자 결정), README에 외부 구성 요소의 라이선스 안내 |
 
 ## 3. 사용자가 해야 할 일 — Claude가 대신할 수 없는 것
 
@@ -94,7 +95,6 @@
 
 - [ ] **⓪ (선택) 공개 저장소 꾸미기** — 저장소는 2026-11-27에 공개로 바뀌었습니다 (사용자가 전환). 로그인 없이 저장소·README·그림·ZIP 내려받기가 열리는 것, ZIP을 받아 매뉴얼대로 설치하고 실행하면 초안 4건이 나오는 것을 Claude가 확인했습니다. 남은 것은 선택입니다.
   - About(오른쪽 톱니)에 주제 태그 `gmp` `gxp` `deviation-management` `data-integrity` `quality-assurance` `python` 추가, 프로필에서 **Pin**
-  - LICENSE 파일이 없습니다. 없으면 "보기만 가능, 재사용 불가"가 기본입니다. 라이선스를 둘지, 어떤 것으로 할지 정해서 Claude에게 알려 주세요
   - 공개 상태에서는 `CLAUDE.md`·이 문서·커밋 작성자(Claude)도 보입니다. 저장소 설정은 Claude가 바꿀 수 없습니다 (권한 장치가 막음)
 - [ ] **⓪-2 포트폴리오 페이지 공유** — claude.ai 아티팩트 "GMP Deviation Draft"(대화에서 받은 링크) 오른쪽 위 Share에서 링크 공유 켜기. 이 페이지에는 포트폴리오와 사용 매뉴얼만 있습니다. 면접 준비와 오픈소스 기여 안내는 2026-11-27에 따로 떼어 개인용 페이지 "GMP 면접 준비 노트"로 옮겼으니, 포트폴리오 페이지를 공유해도 같이 나가지 않습니다. 브라우저 화면("Deviation 초안 데스크")은 공유 설정이 따로입니다. 공유 설정은 Claude가 바꿀 수 없습니다. 공유 후 README나 이력서에 링크를 넣을지 Claude에게 알려 주세요.
 
