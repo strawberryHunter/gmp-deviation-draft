@@ -144,6 +144,10 @@ python -m devdraft.cli data/synthetic/showcase/*.yaml --docx --summary --today 2
 - `drafts/`와 `*.docx`는 `.gitignore` — 실제 deviation 내용이 저장소에 들어가지 않도록.
 - 실제 업무에 쓰려면 사내 환경에서 실행하고, 사내 절차에 따른 검토와 필요 시 소프트웨어 적격성 평가가 먼저 필요합니다.
 
+## 라이선스
+
+[MIT](LICENSE). 웹 화면에 함께 들어 있는 외부 구성 요소는 각자의 라이선스를 따릅니다: 글꼴 Pretendard (SIL OFL 1.1), Word 변환 docx (MIT), 아이콘 Lucide (ISC). 원문은 [`web/licenses/`](web/licenses/).
+
 ## 구조
 
 ```
