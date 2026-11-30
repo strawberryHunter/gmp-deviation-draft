@@ -23,10 +23,31 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # 0: every form drafted (or --check-history found no errors).
 # 1: at least one form rejected, others still drafted (or history has errors in --check-history).
-# 2: rules.yaml or history file unusable, nothing drafted.
+# 2: rules.yaml or history file unusable, or Python older than MIN_PYTHON; nothing drafted.
 EXIT_REJECTED = 1
 EXIT_CONFIG_ERROR = 2
 EXIT_RULES_ERROR = EXIT_CONFIG_ERROR  # kept for callers of the earlier name
+
+# The docs and CI cover 3.10-3.13. On 3.9 (the macOS python3) the tool reads forms but --new stops with
+# an English TypeError (Path.write_text has no newline= before 3.10), so it refuses at the start instead.
+MIN_PYTHON = (3, 10)
+
+
+def python_too_old(version=None) -> str | None:
+    """The one-line refusal for a Python older than MIN_PYTHON, or None when it is new enough."""
+    v = tuple(version or sys.version_info[:3])
+    if v[:2] >= MIN_PYTHON:
+        return None
+    return (f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} 이상이 필요합니다 (지금 {'.'.join(map(str, v))}). "
+            "python.org에서 설치한 뒤 다시 실행합니다 — docs/USAGE.md 설치 절")
+
+
+def require_python(version=None) -> None:
+    """Stop with exit code 2 and one line on stderr when Python is older than MIN_PYTHON."""
+    msg = python_too_old(version)
+    if msg:
+        print(msg, file=sys.stderr)
+        raise SystemExit(EXIT_CONFIG_ERROR)
 
 
 def shown(path) -> str:
@@ -245,6 +266,7 @@ HELP_EPILOG = """\
 
 def main() -> None:
     _hangul_safe_output()
+    require_python()
     ap = argparse.ArgumentParser(
         description="GMP deviation 보고서 초안 도우미 — 초안만 만듭니다. 근본원인·영향 평가·CAPA·등급 확정은 담당자가 씁니다.",
         epilog=HELP_EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False,

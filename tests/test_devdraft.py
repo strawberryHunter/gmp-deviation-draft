@@ -2186,3 +2186,33 @@ def test_duplicate_check_does_not_disturb_ordinary_files():
     assert strict_load("a: {x: 1}\nb: {x: 2}\n") == {"a": {"x": 1}, "b": {"x": 2}}
     for f in list(INTAKE.glob("*.yaml")) + [ROOT / "config/rules.yaml", ROOT / "templates/intake_template.yaml"]:
         form_load(f.read_text(encoding="utf-8"))
+
+
+# ---------- Python version ----------
+
+def test_python_older_than_3_10_gets_one_clear_line():
+    from devdraft.cli import python_too_old
+    msg = python_too_old((3, 9, 6))
+    assert "Python 3.10 이상이 필요합니다 (지금 3.9.6)" in msg and "docs/USAGE.md" in msg
+    assert python_too_old((3, 10, 0)) is None
+    assert python_too_old((3, 13, 1)) is None
+
+
+def test_cli_on_old_python_stops_before_doing_anything(monkeypatch, tmp_path, capsys):
+    # --new is the step that broke on 3.9 (Path.write_text has no newline= there): nothing may be written.
+    import devdraft.cli as cli
+    monkeypatch.setattr(sys, "version_info", (3, 9, 6, "final", 0))
+    monkeypatch.setattr(sys, "argv", ["devdraft", "--new", "DEV-2026-9002", "--out", str(tmp_path)])
+    with pytest.raises(SystemExit) as e:
+        cli.main()
+    assert e.value.code == cli.EXIT_CONFIG_ERROR
+    assert "Python 3.10 이상이 필요합니다 (지금 3.9.6)" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_pytest_stops_on_old_python(monkeypatch):
+    import conftest
+    monkeypatch.setattr(sys, "version_info", (3, 9, 6, "final", 0))
+    with pytest.raises(pytest.exit.Exception) as e:
+        conftest.pytest_configure(None)
+    assert "3.10 이상" in str(e.value) and e.value.returncode == 2
