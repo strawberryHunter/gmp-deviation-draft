@@ -6,6 +6,8 @@
 
 **GMP deviation 보고서의 반복 작업만 덜어 주고, 판단은 절대 대신하지 않는 초안 도우미.**
 
+**설치 없이 보기:** [포트폴리오 · 사용 매뉴얼](https://claude.ai/artifact/JRwvrDSjHnUZkVhtS1y8i5) · [브라우저 화면 (Deviation 초안 데스크)](https://claude.ai/artifact/VJ8bu7udsNNDWp5wUyrzbt)
+
 ```
 양식 입력(YAML) → 검증 → 분류 제안 + 반복성 조회 + 조사 계획 → 초안(Markdown / Word) → 사람이 검토·승인(QMS)
 ```
@@ -15,7 +17,7 @@
 > deviations, and emits a Word draft — but deliberately leaves root cause, product-impact assessment, CAPA and the
 > final classification blank (`☐ 작성 필요`) for people to write. In GxP documentation, plausible-sounding text that
 > no investigation supports is the most dangerous output, so the design rule is "never fill in judgement".
-> All data in this repository is synthetic.
+> All data in this repository is synthetic. Try it without installing: [browser app](https://claude.ai/artifact/VJ8bu7udsNNDWp5wUyrzbt) · [portfolio page (Korean)](https://claude.ai/artifact/JRwvrDSjHnUZkVhtS1y8i5).
 
 > **모든 데이터는 합성(가짜) 데이터입니다.** 사업장·제품·배치·설비·deviation 사례 모두 지어낸 것입니다.
 
@@ -59,7 +61,7 @@ GxP 문서에서 가장 위험한 것은 **조사로 뒷받침되지 않은 그�
 
 ## 브라우저 화면 (`web/`)
 
-같은 판정 규칙을 설치 없이 브라우저에서 씁니다. 여러 건의 초안을 한 화면에서 관리하고, 빠진 항목·제안 등급·반복 건·보고 기한을 카드에서 바로 봅니다. 판단 칸은 여기서도 비어 있습니다.
+같은 판정 규칙을 설치 없이 브라우저에서 씁니다. 여러 건의 초안을 한 화면에서 관리하고, 빠진 항목·제안 등급·반복 건·보고 기한을 카드에서 바로 봅니다. 판단 칸은 여기서도 비어 있습니다. [바로 열기](https://claude.ai/artifact/VJ8bu7udsNNDWp5wUyrzbt) (설치·로그인 없이 열림, 예시 불러오기로 시작)
 
 <table>
 <tr>
@@ -72,7 +74,7 @@ GxP 문서에서 가장 위험한 것은 **조사로 뒷받침되지 않은 그�
 - **CLI와 같은 결과** — 합성 양식 8건의 등급·근거·반복 건, 그리고 YAML 46개 사례의 읽기 결과를 CLI에서 뽑아 기준값으로 두고 대조합니다. CLI나 샘플이 바뀌면 기준값 검사가 실패합니다.
 - **규칙 두 벌** — 기본 규칙과 공개 SOP 예시(Duke COMM-PAS-013)를 화면에서 고릅니다. 공개 SOP 예시에서는 등급 대신 "Repeat Deviation" 해당 여부만 제안하고, 도구가 판단하지 않는 SOP 조항 6개는 초안에 `☐` 확인 항목으로 남습니다. 두 규칙 모두 초안의 분류·반복성 절이 CLI와 줄 단위로 같은지 대조합니다.
 - **외부 요청 0** — 글꼴·아이콘·Word 변환 모듈을 페이지와 함께 묶었고, 테스트가 요청을 세어 확인합니다. 입력 내용은 사용자가 켤 때만 브라우저에 저장합니다.
-- **실제 입력으로 시험** — headless 브라우저에서 클릭·타이핑으로 업무 흐름(새 초안 → Word, 빠진 항목 찾기, 복제, YAML 가져오기·내보내기, 폰 화면 메뉴, 저장 거절 등) 18가지를 끝까지 수행합니다.
+- **실제 입력으로 시험** — headless 브라우저에서 클릭·타이핑으로 업무 흐름(새 초안 → Word, 빠진 항목 찾기, 복제, YAML 가져오기·내보내기, 폰 화면 메뉴, 저장 거절 등) 20가지를 끝까지 수행합니다.
 
 구조·실행·판단 기록은 [`web/README.md`](web/README.md)에 있습니다.
 
