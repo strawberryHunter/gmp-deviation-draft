@@ -648,3 +648,17 @@ test("zipStore: Python's zipfile reads back every file, name and byte; bad names
   assert.throws(() => E.zipStore([{ name: "a.txt", data: "text" }]), /바이트 배열이 아님/);
   assert.throws(() => E.zipStore([]), /파일 수 0/);
 });
+
+test("screen summary row leaves out the recurrence sentence its own columns already show", () => {
+  const noEquip = clone(FORMS.find(f => f.file === "DEV-2026-2203.yaml").form);   // MINOR, no equipment ID -> not checked
+  const minor = E.classify(noEquip, [], false, history);
+  assert.ok(minor.note && minor.reasons.length === 2 && minor.reasons[0].startsWith("반복성 조회를 하지 않음("));
+  assert.deepEqual(E.screenReasons(minor), [E.RULES.default_reason]);
+  const major = clone(good()); major.flags.data_integrity_concern = false; major.flags.spec_oos = true; major.equipment_id = "";
+  const m = E.classify(major, [], false, history);
+  assert.deepEqual(E.screenReasons(m), ["규격 이탈(OOS) 결과"]);
+  assert.equal(m.reasons.length, 2);                                   // the draft and the copied table keep both
+  const checked = E.classify(good(), [], true, history);
+  assert.equal(E.screenReasons(checked), checked.reasons);             // nothing changes when recurrence was checked
+  assert.deepEqual(E.screenReasons(null), []);
+});

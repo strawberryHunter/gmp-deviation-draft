@@ -444,6 +444,8 @@ export function matchedTriggers(f, n) {
   }));
   return hits;
 }
+const UNCHECKED = "반복성 조회를 하지 않음(";
+const OTHER_NONE = "그 밖의 분류 기준에는 해당 없음 (보고자 입력 기준) — 검토자 확인 필요";
 export function classify(f, rec, recChecked, history) {
   const hits = matchedTriggers(f, rec.length);
   let level = RULES.default_level, reasons = [RULES.default_reason];
@@ -452,8 +454,8 @@ export function classify(f, rec, recChecked, history) {
   let note = "";
   if (!recChecked && hasRecTrigger()) {
     const why = !history ? "이력 파일 없음" : historyBlocked(f, history) ? "합성 이력" : unmatchedKeys(f).map(k => MATCH_LABEL[k]).join("·") + " 미기재";
-    const n = "반복성 조회를 하지 않음(" + why + ") — 반복 기준은 평가되지 않았습니다. 검토자가 QMS에서 직접 확인 필요";
-    reasons = level === RULES.default_level ? [n, "그 밖의 분류 기준에는 해당 없음 (보고자 입력 기준) — 검토자 확인 필요"] : reasons.concat([n]);
+    const n = UNCHECKED + why + ") — 반복 기준은 평가되지 않았습니다. 검토자가 QMS에서 직접 확인 필요";
+    reasons = level === RULES.default_level ? [n, OTHER_NONE] : reasons.concat([n]);
     note = " (반복 기준 미평가 — 반복성 조회를 하지 않음)";
   }
   const used = new Set(Object.values(RULES.classes).flat().filter(t => "equals" in t).map(t => t.field));
@@ -794,6 +796,15 @@ export function guardCell(v) {
   return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
 }
 // Same content as the CLI summary: proposals only. No final grade, no priority, no root cause, no process values.
+// Reasons for the on-screen summary row only. When recurrence was not checked, that row's own columns already say
+// "조회 안 함" and "반복 기준 미평가", so the long recurrence sentence is left out there; "그 밖의 …" then has nothing
+// to be "other" than, and reads as the rules' default reason. Drafts, copy and CSV keep every sentence as the CLI writes it.
+export function screenReasons(p) {
+  if (!p) return [];
+  if (!p.note) return p.reasons;
+  const out = p.reasons.filter(r => !r.startsWith(UNCHECKED)).map(r => r === OTHER_NONE ? RULES.default_reason : r);
+  return out.length ? out : [RULES.default_reason];
+}
 export function summaryRows(items) {
   return items.map(i => {
     const f = i.form, ok = !i.errs.length && i.prop;
