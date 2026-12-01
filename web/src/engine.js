@@ -794,6 +794,24 @@ export function isDraftShape(d) {
   return !!f && typeof d.uid === "string" && typeof f === "object" && !!f.flags && typeof f.flags === "object" && Array.isArray(f.parameters) &&
     TEXT_FIELDS.every(k => typeof f[k] === "string") && typeof f.today === "string";
 }
+// Tabs of the page share one saved list in the browser. A tab used to write its whole list over it, so closing an old tab
+// erased the drafts written in a newer one. Now a tab merges before it writes and when another tab writes. seen = the uids
+// the saved list held when this tab last read or wrote it, which tells a new draft from a deleted one:
+//   in both lists              → the copy changed later (this tab's on a tie)
+//   only in this tab           → made here, not yet written (kept) · seen before = deleted in another tab (dropped)
+//   only in the saved list     → made in another tab (kept, at the end) · seen before = deleted in this tab (dropped)
+export const changedAt = d => d.at || d.savedAt || 0;
+export function mergeDrafts(mine, saved, seen) {
+  const there = new Map(saved.map(s => [s.uid, s])), own = new Set(mine.map(d => d.uid));
+  return mine.flatMap(d => { const s = there.get(d.uid); return s ? [changedAt(s) > changedAt(d) ? s : d] : seen.has(d.uid) ? [] : [d]; })
+    .concat(saved.filter(s => !own.has(s.uid) && !seen.has(s.uid)));
+}
+// Whether this tab holds a draft, or a later change of one, that the saved list lacks. Order is not compared: each tab keeps
+// its own order, and comparing it made two tabs write back and forth for as long as both were open.
+export function differsFromSaved(mine, saved) {
+  const there = new Map(saved.map(s => [s.uid, changedAt(s)]));
+  return mine.length !== saved.length || mine.some(d => there.get(d.uid) !== changedAt(d));
+}
 export const SUGGEST_FIELDS = ["site", "area", "product", "equipment_id", "process_step", "detected_by"];
 export function suggestions(forms) {
   const out = {};

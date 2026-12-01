@@ -67,6 +67,8 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     query: "", hero: 0, edit: null, navOpen: false,
   };
   let downloads = null, uidSeq = 0, persistTimer = 0, toastTimer = 0, closeMenu = null, closeDrawer = null;
+  // Other tabs of the page share the saved list. seen / seenHist: what it held when this tab last read or wrote it (see E.mergeDrafts).
+  let seen = new Set(), seenHist = "", adopting = null;
   const UI_KEY = "deviation-desk-ui-v1", DATA_KEY = "deviation-desk-data-v1";
 
   // Browser storage can be missing or blocked. A failure is remembered and shown where saving is offered.
@@ -83,13 +85,48 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     S.settings.rules = E.useRules(id).id;
     if (S.ui.filter.level && S.ui.filter.level !== "none" && !E.RULES.levels.some(l => l.id === S.ui.filter.level)) S.ui.filter.level = "";
   }
+  const histPart = () => adopting || { sample: !!S.sampleHistory, history: S.history ? { name: S.history.name, text: S.history.text, warning: S.history.warning } : null };
+  const histKey = p => JSON.stringify([!!p.sample, p.history || null]);
+  // Take in what another tab wrote since this tab last read or wrote the saved list, instead of writing over it.
+  // The history file follows the same way: the other tab's choice is taken unless this tab changed its own since.
+  // Returns the saved drafts this version can open, whether the history changed here, and whether this tab has more to write.
+  function takeIn(saved) {
+    const valid = saved.drafts.filter(E.isDraftShape);
+    S.drafts = E.mergeDrafts(S.drafts, valid, seen);
+    seen = new Set(saved.drafts.map(d => d && d.uid));
+    const mine = histPart(), theirs = { sample: !!saved.sample, history: saved.history || null };
+    const next = !seenHist ? { sample: mine.sample || theirs.sample, history: mine.history || theirs.history }   // joining: keep both
+      : histKey(mine) !== seenHist ? mine : theirs;   // changed here since this tab last saw it → this tab's; otherwise the other tab's
+    seenHist = histKey(theirs);
+    const histTaken = histKey(next) !== histKey(mine);
+    if (histTaken) adoptHistory(next);
+    return { valid, histTaken, histToWrite: histKey(next) !== seenHist };
+  }
+  async function adoptHistory(part) {
+    adopting = part;
+    try {
+      const sample = part.sample ? await E.parseHistory("예시 이력 (합성).csv", SAMPLE_HISTORY) : null;
+      let hist = null, err = null;
+      if (part.history) {
+        try { hist = await E.parseHistory(part.history.name, part.history.text, part.history.warning); }
+        catch (e) { if (!(e instanceof E.HistoryError)) throw e; err = { cause: e.message, next: e.next }; }
+      }
+      if (adopting !== part) return;   // a newer write from the other tab is being taken in
+      S.sampleHistory = sample; S.history = hist; S.histError = err;
+    } finally { if (adopting === part) adopting = null; }
+    if (S.edit) refreshEditor(); else render();
+  }
   function persistNow() {
     clearTimeout(persistTimer);
     if (!S.settings.persist) return;
-    const ok = store.set(DATA_KEY, { v: 1, drafts: S.drafts, sample: !!S.sampleHistory,
-      history: S.history ? { name: S.history.name, text: S.history.text, warning: S.history.warning } : null });
-    if (!ok) { S.settings.persist = false; toast("브라우저 저장 실패 · 탭에만 보관"); }
+    const saved = store.get(DATA_KEY);
+    if (saved && Array.isArray(saved.drafts)) takeIn(saved);
+    const part = histPart();
+    const ok = store.set(DATA_KEY, { v: 1, drafts: S.drafts, sample: part.sample, history: part.history });
+    if (!ok) { S.settings.persist = false; seen = new Set(); seenHist = ""; toast("브라우저 저장 실패 · 탭에만 보관"); return; }
+    seen = new Set(S.drafts.map(d => d.uid)); seenHist = histKey(part);
   }
+  function turnSavingOn() { S.settings.persist = true; persistNow(); if (S.settings.persist) toast("브라우저 저장 켬"); }
   function persist() { clearTimeout(persistTimer); persistTimer = setTimeout(persistNow, 300); }
   async function loadState() {
     const ui = store.get(UI_KEY);
@@ -103,6 +140,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     const data = store.get(DATA_KEY);
     if (data && Array.isArray(data.drafts)) {
       S.settings.persist = true;
+      seen = new Set(data.drafts.map(d => d && d.uid)); seenHist = histKey(data);
       S.drafts = data.drafts.filter(E.isDraftShape);
       S.dropped = data.drafts.length - S.drafts.length;
       uidSeq = S.drafts.length;
@@ -125,10 +163,11 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
   const items = () => S.drafts.map(item);
   const draftOf = uid => S.drafts.find(d => d.uid === uid);
   function newDraft(form, autoToday) {
-    const d = { uid: "d" + Date.now().toString(36) + (uidSeq++), form, exported: false, done: false, savedAt: Date.now(), autoToday: !!autoToday };
+    // Tabs merge drafts by uid, so two tabs making a draft in the same millisecond must not get the same one.
+    const d = { uid: "d" + Date.now().toString(36) + (uidSeq++) + Math.random().toString(36).slice(2, 6), form, exported: false, done: false, savedAt: Date.now(), autoToday: !!autoToday };
     S.drafts.push(d); return d;
   }
-  function touched(d) { d.savedAt = Date.now(); d.exported = false; d.done = false; persist(); }
+  function touched(d) { d.savedAt = d.at = Date.now(); d.exported = false; d.done = false; persist(); }
   const catLabel = c => E.CAT_LABEL[c] || "분류 미정";
   const whereOf = f => f.equipment_id.trim() || f.area.trim() || "위치 미입력";
   function ddClass(dd) { return dd === null ? "" : dd <= 0 ? "late" : dd <= 7 ? "soon" : ""; }
@@ -282,7 +321,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
   function setDone(uid, done) {
     const d = draftOf(uid); if (!d) return;
     if (done && item(d).errs.length) { toast("필수 항목이 빠진 초안은 완료로 표시 불가"); return; }
-    d.done = done; if (done) d.exported = true; persist(); render();
+    d.done = done; if (done) d.exported = true; d.at = Date.now(); persist(); render();
     toast(done ? "완료로 표시함" : "작성 중으로 되돌림");
   }
   function draftMenu(anchor, uid) {
@@ -332,7 +371,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
       ok = await saveFile(base + ".docx", await window.docx.Packer.toBlob(E.buildDocx(model, window.docx)), "Word 저장함 · 검토 대기로 옮김");
     } else if (kind === "md") ok = await saveFile(base + ".md", E.toMarkdown(model), "Markdown 저장함 · 검토 대기로 옮김");
     else ok = await copyText(E.toMarkdown(model), "본문 복사함 · 검토 대기로 옮김");
-    if (ok) { d.exported = true; persist(); render(); }
+    if (ok) { d.exported = true; d.at = Date.now(); persist(); render(); }
   }
   // Every draft that can be made, as Word files in one .zip, with the summary table of all drafts beside them.
   // A draft with something missing gets no file (as when exported alone); the summary says what it still needs.
@@ -349,7 +388,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     files.push({ name: "deviation_summary_" + day + ".csv", data: new TextEncoder().encode(E.toCSV(E.SUMMARY_HEAD, E.summaryRows(list))) });
     const ok = await saveFile("deviation_drafts_" + day + ".zip", new Blob([E.zipStore(files)], { type: "application/zip" }),
       "Word " + ready.length + "건 + 요약표 저장함" + (skipped ? " · 보완 필요 " + skipped + "건 제외" : "") + " · 검토 대기로 옮김");
-    if (ok) { ready.forEach(i => { i.d.exported = true; }); persist(); render(); }
+    if (ok) { ready.forEach(i => { i.d.exported = true; i.d.at = Date.now(); }); persist(); render(); }
   }
   function exportMenu(anchor, uid) {
     if (blocked(uid)) return;   // no format to choose while nothing can be made: one click to what is missing
@@ -403,8 +442,8 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     openMenu(anchor, (m, close) => {
       const sw = h("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(S.settings.persist), "aria-label": "브라우저 저장", disabled: !store.ok,
         onclick: () => {
-          S.settings.persist = !S.settings.persist;
-          if (S.settings.persist) { persistNow(); if (S.settings.persist) toast("브라우저 저장 켬"); } else { store.del(DATA_KEY); toast("브라우저 저장 끔 · 저장분 지움"); }
+          if (!S.settings.persist) turnSavingOn();
+          else { S.settings.persist = false; seen = new Set(); seenHist = ""; store.del(DATA_KEY); toast("브라우저 저장 끔 · 저장분 지움"); }
           sw.setAttribute("aria-checked", String(S.settings.persist)); render();
         } });
       const rules = h("select", { "aria-label": "분류 규칙", onchange: () => { setRules(rules.value); saveUI(); S.hero = 0; close(); render(); toast("분류 규칙 · " + E.activeRuleSet().label); } },
@@ -414,7 +453,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
       let armed = false;
       const wipe = mItem("trash-2", "전체 지움", () => {
         if (!armed) { armed = true; wipe.lastChild.textContent = "한 번 더 누르면 전체 지움"; return; }
-        S.drafts = []; S.history = null; S.sampleHistory = null; S.histError = null; store.del(DATA_KEY); if (S.settings.persist) persistNow(); close(); clearFilters(); toast("전체 지움");
+        S.drafts = []; S.history = null; S.sampleHistory = null; S.histError = null; adopting = null; if (S.settings.persist) persistNow(); else store.del(DATA_KEY); close(); clearFilters(); toast("전체 지움");
       }, "danger");
       const themeHidden = getComputedStyle($("#themeSeg")).display === "none";
       const themeRow = themeHidden ? h("div", { class: "mrow" }, h("span", { text: "테마" }), h("div", { class: "seg", role: "radiogroup", "aria-label": "화면 테마" },
@@ -785,7 +824,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     const saveNow = () => {
       d.savedAt = Date.now(); persistNow(); refreshEditor();
       if (S.settings.persist) toast("저장함");
-      else toast("탭에만 보관 · 새로고침하면 사라짐", store.ok ? { label: "브라우저 저장 켜기", run: () => { S.settings.persist = true; persistNow(); if (S.settings.persist) toast("브라우저 저장 켬"); } } : null);
+      else toast("탭에만 보관 · 새로고침하면 사라짐", store.ok ? { label: "브라우저 저장 켜기", run: turnSavingOn } : null);
     };
     fill($("#editor"),
       h("header", { class: "etop" },
@@ -899,6 +938,28 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
   });
   window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (VIEWS.includes(v) && (v !== S.ui.view || S.edit)) setView(v); });
   window.addEventListener("pagehide", persistNow);
+  // Another tab of the page wrote the saved list: show its drafts here at once, and write over nothing later.
+  window.addEventListener("storage", e => {
+    if (e.key !== DATA_KEY || !S.settings.persist) return;
+    if (e.newValue === null) {   // saving was turned off there (and what was saved removed): this tab keeps its drafts in the tab only
+      clearTimeout(persistTimer); S.settings.persist = false; seen = new Set(); seenHist = "";
+      if (!S.edit) render();
+      toast("다른 탭에서 브라우저 저장을 끔 · 이 탭은 탭에만 보관", { label: "브라우저 저장 켜기", run: () => { turnSavingOn(); if (!S.edit) render(); } });
+      return;
+    }
+    const saved = store.get(DATA_KEY);
+    if (!saved || !Array.isArray(saved.drafts)) return;
+    const before = S.drafts, open = S.edit && draftOf(S.edit.uid);
+    const { valid, histTaken, histToWrite } = takeIn(saved);
+    if (E.differsFromSaved(S.drafts, valid) || histToWrite) persist();   // this tab still has something the saved list lacks: write it (the other tab then has nothing to add)
+    const same = S.drafts.length === before.length && S.drafts.every((d, n) => d === before[n]);
+    if (S.edit) {
+      const now = draftOf(S.edit.uid);
+      if (!now) { render(); toast("다른 탭에서 이 초안을 지움 · 목록으로 돌아옴"); }
+      else if (now !== open) { render(); toast("다른 탭에서 고친 내용으로 다시 엶"); }
+      else if (!same) refreshEditor();
+    } else if (!same || histTaken) render();
+  });
   if (window.claude && typeof window.claude.use === "function") {
     window.claude.use("downloads").then(dl => { downloads = dl; if (!S.edit) render(); }, () => { downloads = null; });
   }
