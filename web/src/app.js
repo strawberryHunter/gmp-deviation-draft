@@ -659,7 +659,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
       input = h("select", Object.assign({ onchange: e => { f[k] = e.target.value; edited(d); } }, common),
         [["", "선택 안 함"]].concat(E.RULES.categories.map(c => [c, E.CAT_LABEL[c]])).map(([val, text]) => { const o = h("option", { value: val, text }); o.selected = f[k] === val; return o; }));
     } else if (opt.type === "textarea") {
-      input = h("textarea", Object.assign({ placeholder: PLACEHOLDER[k], oninput: e => { f[k] = e.target.value; edited(d); } }, common)); input.value = f[k] || "";
+      input = h("textarea", Object.assign({ placeholder: PLACEHOLDER[k], oninput: e => { f[k] = e.target.value; fitText(e.target); edited(d); } }, common)); input.value = f[k] || "";
     } else {
       input = h("input", Object.assign({ type: opt.type || "text", placeholder: PLACEHOLDER[k] || null, autocomplete: "off", list: opt.list ? "dl-" + k : null,
         oninput: e => { f[k] = e.target.value; if (k === "today") d.autoToday = false; edited(d); } }, common));
@@ -670,6 +670,8 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     if (msg) input.setAttribute("aria-describedby", id + "-msg");
     return h("div", { class: "field" + (opt.wide ? " wide" : "") }, h("label", { for: id }, E.FIELD_LABEL[k], req ? h("span", { class: "req", "aria-hidden": "true", text: "*" }) : null, req ? h("span", { class: "sr", text: "필수" }) : null), input, msg);
   }
+  // 사건 경위 and 즉시 조치 grow with their text: a 14-line account showed 4 lines and scrolled inside a 132px box.
+  function fitText(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + "px"; }
   // Lines under the number and discovery-time boxes: what is wrong there, at once (other fields are marked after an export attempt).
   function showFieldNotes(i) {
     const f = i.form, when = f.detected_at.trim();
@@ -805,6 +807,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
           h("button", { type: "button", class: "btn", "aria-label": "미리보기", onclick: () => openPreview(d.uid) }, ic("eye"), h("span", { class: "lbl", text: "미리보기" })),
           h("button", { type: "button", class: "btn primary", "aria-label": "내보내기", "aria-haspopup": "menu", onclick: e => exportMenu(e.currentTarget, d.uid) }, ic("download"), h("span", { class: "lbl", text: "내보내기" })))));
     refreshEditor(); markInvalid(d);
+    $("#e-form").querySelectorAll("textarea").forEach(fitText);
   }
   // The step list follows the scroll position.
   let spyQueued = false;

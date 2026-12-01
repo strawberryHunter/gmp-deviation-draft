@@ -612,6 +612,47 @@ await job("내보내기: 완성된 초안 전체를 Word로 한 번에 (.zip), �
   return "초안마다 내보내기 → Word (건당 클릭 3번, 7건 21번) → 클릭 " + used + "번";
 });
 
+await job("쓰는 동안 커서가 있는 칸이 위·아래 고정 막대에 가려지지 않음, 긴 사건 경위는 칸이 늘어남", async () => {
+  // Measured 2026-12-01: on a 1280×860 screen Tab into 발견 일시 left the whole box behind the bottom bar, so the date went in unseen;
+  // 6 of about 30 stops on that screen and on a phone, 11 on a phone with the keyboard open.
+  const hidden = [];
+  for (const [name, phone, size] of [["PC 1280×720", null, { width: 1280, height: 720 }], ["PC 1280×860", null, { width: 1280, height: 860 }],
+    ["폰 390×844", { width: 390, height: 844 }], ["폰 키보드 열림 390×480", { width: 390, height: 480 }]]) {
+    const { page, ctx } = await open({ phone });
+    if (size) await page.setViewportSize(size);
+    await page.locator('button:has-text("새 초안")').locator("visible=true").first().click(); await page.waitForSelector("#f-id");
+    const check = way => page.evaluate(way => {
+      const a = document.activeElement;
+      if (!a || a === document.body || a.closest(".ebar, .etop, .steps")) return "";
+      const r = a.getBoundingClientRect();
+      const top = Math.max(0, ...[".etop", ".steps"].map(s => document.querySelector(s).getBoundingClientRect()).filter(x => x.left < r.right && x.right > r.left && x.top < 150).map(x => x.bottom));
+      const bottom = document.querySelector(".ebar").getBoundingClientRect().top;
+      const need = a.tagName === "TEXTAREA" ? Math.min(r.height, 40) : r.height;   // a tall text box: its first line, where the cursor is (padding + one line)
+      const seen = Math.min(r.top + need, bottom) - Math.max(r.top, top);
+      return seen < need - 1 ? (a.id || a.getAttribute("aria-label") || a.textContent.trim()) + " (" + way + ", " + Math.round(Math.max(0, seen)) + "/" + Math.round(need) + "px 보임)" : "";
+    }, way);
+    for (let n = 0; n < 32; n++) { const x = await check("Tab"); if (x) hidden.push(name + ": " + x); await page.keyboard.press("Tab"); }
+    for (let n = 0; n < 32; n++) { await page.keyboard.press("Shift+Tab"); const x = await check("Shift+Tab"); if (x) hidden.push(name + ": " + x); }
+    await ctx.close();
+  }
+  assert.deepEqual(hidden, [], "fields under the header or the bottom bar while the cursor is in them: " + hidden.join(" · "));
+  // A long 사건 경위 typed line by line: the box grows, nothing scrolls inside it, and the line being typed stays above the bottom bar.
+  const { page, click, ctx } = await open();
+  await click("#side .new"); await page.focus("#f-description");
+  for (let n = 1; n <= 14; n++) { await page.keyboard.type(n + ". 확인한 사실과 기록된 수치, 시각 " + n); if (n < 14) await page.keyboard.press("Enter"); }
+  const box = () => page.evaluate(() => { const t = document.querySelector("#f-description"), r = t.getBoundingClientRect();
+    return { inner: t.scrollHeight - t.clientHeight, lastLine: r.bottom - 10, bar: document.querySelector(".ebar").getBoundingClientRect().top, h: r.height }; });
+  let b = await box();
+  assert.ok(b.inner <= 1, "14 lines: " + b.inner + "px hidden inside the box");
+  assert.ok(b.lastLine <= b.bar, "the typed line is behind the bottom bar: " + JSON.stringify(b));
+  // Opened again later, the box fits the text from the start.
+  await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+  await click(".card .open"); b = await box();
+  assert.ok(b.inner <= 1 && b.h > 300, "reopened: " + JSON.stringify(b));
+  await ctx.close();
+  return "PC 2개·폰 2개 크기에서 Tab·Shift+Tab 칸마다 확인 · 14줄 사건 경위가 칸 안에서 모두 보임";
+});
+
 await browser.close();
 for (const [s, n, note] of results) console.log((s === "ok" ? "ok   " : "FAIL ") + n + (note ? "  — " + note : ""));
 if (bad.length) console.log("PROBLEMS\n" + [...new Set(bad)].join("\n"));
