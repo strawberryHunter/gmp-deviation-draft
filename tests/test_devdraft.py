@@ -322,6 +322,61 @@ def test_discovery_time_of_only_spaces_is_reported_once_as_missing(tmp_path):
     assert "필수 항목 누락: detected_at" in str(e.value) and "실제 날짜·시각" not in str(e.value)
 
 
+def _form_line(tmp_path, key: str, line: str) -> Path:
+    import re
+    text = (INTAKE / "DEV-2026-2201.yaml").read_text(encoding="utf-8")
+    text = re.sub(rf"(?m)^{key}:.*$", line, text) if key != "actual" else text.replace("  actual: '3.62'", line)
+    p = tmp_path / "f.yaml"
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+@pytest.mark.parametrize("key", ["equipment_id", "category"])
+def test_optional_item_left_empty_is_drafted_not_a_traceback(tmp_path, key):
+    # Deleting the template's '' (`equipment_id:` with nothing after it) stopped the run with an AttributeError traceback.
+    results, _ = _batch(tmp_path, [_form_line(tmp_path, key, key + ":")], want_docx=True, want_xlsx=True)
+    assert results[0].ok
+    md = (tmp_path / "DEV-2026-2201_draft.md").read_text(encoding="utf-8")
+    assert "| 설비 | 해당 없음 |" in md if key == "equipment_id" else "| 유형 | ☐ **작성 필요** |" in md
+
+
+@pytest.mark.parametrize("key, line, said", [
+    ("title", "title: true", "title(true/false)"),
+    ("title", "title: false", "title(true/false)"),
+    ("batch", "batch: [DS-26-0412, DS-26-0413]", "batch(목록)"),
+    ("batch", "batch:\n- DS-26-0412\n- DS-26-0413", "batch(목록)"),
+    ("equipment_id", "equipment_id: {}", "equipment_id(묶음)"),
+    ("equipment_id", "equipment_id: false", "equipment_id(true/false)"),
+])
+def test_text_item_that_yaml_does_not_read_as_text_is_refused(tmp_path, key, line, said):
+    # The draft showed Python's spelling (True, ['DS-26-0412', 'DS-26-0413']) or the run stopped with a traceback.
+    with pytest.raises(IntakeError, match="글자로 읽히지 않는 값") as e:
+        load(_form_line(tmp_path, key, line), RULES)
+    assert said in str(e.value) and "큰따옴표" in str(e.value) and "누락" not in str(e.value)
+
+
+@pytest.mark.parametrize("key, line, said", [
+    ("actual", "  actual: [3.62, 3.61]", "parameters 1번째 항목에 글자로 읽히지 않는 값: actual(목록)"),
+    ("actual", "  actual: true", "parameters 1번째 항목에 글자로 읽히지 않는 값: actual(true/false)"),
+    ("parameters", "parameters: x", "parameters는 '- name: …' 형태의 목록이어야 합니다"),
+    ("parameters", "parameters: {}", "parameters는 '- name: …' 형태의 목록이어야 합니다"),
+])
+def test_measurements_that_are_not_text_rows_are_refused(tmp_path, key, line, said):
+    # [3.62, 3.61] went into the draft's table as \\['3.62', '3.61'\\]; `parameters: x` stopped the run with a traceback.
+    p = _form_line(tmp_path, key, line)
+    if key == "parameters":   # the rows under it go too
+        p.write_text("\n".join(l for l in p.read_text(encoding="utf-8").splitlines() if not l.startswith(("- name", "  spec", "  actual", "  duration"))) + "\n", encoding="utf-8")
+    with pytest.raises(IntakeError) as e:
+        load(p, RULES)
+    assert said in str(e.value)
+
+
+def test_measurement_left_empty_is_still_drafted(tmp_path):
+    results, _ = _batch(tmp_path, [_form_line(tmp_path, "actual", "  actual:")], want_docx=True)
+    assert results[0].ok
+    assert "| Elution pH | 3.40-3.60 |  | 6 min |" in (tmp_path / "DEV-2026-2201_draft.md").read_text(encoding="utf-8")
+
+
 def _form_numbered(path: Path, dev_id: str) -> Path:
     base = yaml.safe_load((INTAKE / "DEV-2026-2203.yaml").read_text(encoding="utf-8"))
     base["id"] = dev_id

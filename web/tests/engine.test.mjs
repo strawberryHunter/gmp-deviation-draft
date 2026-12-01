@@ -609,6 +609,29 @@ test("formFromRaw: what the CLI refuses is refused; odd answers are imported as 
   assert.ok(E.FORM_KEYS.includes("regulatory_report_required") && E.FORM_KEYS.length === 23);
 });
 
+test("values YAML does not read as text: the page refuses exactly what the CLI refuses", () => {
+  // The CLI took true, [a, b] and {} in text items and stopped with a traceback or put Python's spelling in the draft; the page took true as "true".
+  const base = FORMS_YAML["DEV-2026-2201.yaml"];
+  const sub = (key, line) => key === "actual" ? base.replace("  actual: '3.62'", line) : base.replace(new RegExp("^" + key + ":.*$", "m"), line);
+  const noRows = t => t.split("\n").filter(l => !/^(- name|  spec|  actual|  duration)/.test(l)).join("\n");
+  const texts = [sub("equipment_id", "equipment_id:"), sub("category", "category:"), sub("equipment_id", "equipment_id: ~"), sub("equipment_id", "equipment_id: ''"),
+    sub("title", "title: true"), sub("title", "title: false"), sub("title", "title: 'true'"), sub("batch", "batch:\n- DS-26-0412\n- DS-26-0413"),
+    sub("batch", 'batch: "[DS-26-0412, DS-26-0413]"'), sub("equipment_id", "equipment_id: false"), sub("actual", "  actual: true"), sub("actual", "  actual:"),
+    sub("actual", "  actual: 'true'"), noRows(sub("parameters", "parameters: x")), noRows(sub("parameters", "parameters:")), noRows(sub("parameters", "parameters: []"))];
+  const cli = JSON.parse(execFileSync(PY, ["-c", "import json,sys,tempfile,os,yaml\nfrom devdraft.intake import load, IntakeError\n" +
+    "rules = yaml.safe_load(open('config/rules.yaml', encoding='utf-8'))\nout = []\n" +
+    "for t in json.loads(sys.stdin.buffer.read().decode('utf-8')):\n" +
+    "    fd, p = tempfile.mkstemp(suffix='.yaml'); os.write(fd, t.encode('utf-8')); os.close(fd)\n" +
+    "    try:\n        load(p, rules); out.append(True)\n    except IntakeError:\n        out.append(False)\n    os.remove(p)\n" +
+    "print(json.dumps(out))"], { cwd: REPO, input: JSON.stringify(texts), encoding: "utf8" }));
+  const page = texts.map(t => {
+    let r; try { r = E.formFromRaw(E.parseFormYAML(t), "2026-11-24", TEMPLATE_COMMENTS); } catch (e) { return false; }
+    return !r.errors.length && !E.validate(r.form, null).some(e => e.code !== "synthetic-history");
+  });
+  assert.deepEqual(page, cli);
+  assert.deepEqual(cli, [true, true, true, true, false, false, true, false, true, false, false, true, true, false, true, true]);
+});
+
 /* ---------- a draft form as a CLI intake file ---------- */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
