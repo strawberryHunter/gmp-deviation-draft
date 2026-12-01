@@ -132,6 +132,16 @@ def detected_datetime(value) -> datetime | None:
         return None
 
 
+# The characters JavaScript's trim() removes, so the browser page (web/src/engine.js missingRequired) and the CLI agree on what is blank.
+_BLANK = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+
+def is_blank(value) -> bool:
+    """A text of nothing but spaces, tabs, line breaks, full-width spaces and the like.
+    A title of "   " is no title: the form is missing it."""
+    return isinstance(value, str) and not value.strip(_BLANK)
+
+
 def _short(v, n: int = 20) -> str:
     s = str(v)
     return s if len(s) <= n else s[:n] + "…"
@@ -160,7 +170,7 @@ def load(path: str | Path, rules: dict) -> Deviation:
     if unknown:
         problems.append(f"알 수 없는 항목: {', '.join(sorted(unknown))}")
 
-    missing = [f for f in rules["required_fields"] if not raw.get(f)]
+    missing = [f for f in rules["required_fields"] if not raw.get(f) or is_blank(raw[f])]
     if missing:
         problems.append(f"필수 항목 누락: {', '.join(missing)}")
 
@@ -193,7 +203,7 @@ def load(path: str | Path, rules: dict) -> Deviation:
             problems.append(f"parameters {n}번째 항목에 줄바꿈이 있음 — 한 줄로 적으십시오")
 
     when = raw.get("detected_at")
-    if when and detected_datetime(when) is None:
+    if when and not is_blank(when) and detected_datetime(when) is None:
         problems.append(
             f"detected_at '{_short(when)}' 는 실제 날짜·시각이어야 합니다 (YYYY-MM-DD HH:MM, 예: 2026-11-21T14:20)"
         )
