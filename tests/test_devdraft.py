@@ -300,6 +300,41 @@ def test_duplicate_id_in_one_run_is_rejected_not_overwritten(tmp_path):
     assert "이미 있습니다" in results[1].error
 
 
+def _form_numbered(path: Path, dev_id: str) -> Path:
+    base = yaml.safe_load((INTAKE / "DEV-2026-2203.yaml").read_text(encoding="utf-8"))
+    base["id"] = dev_id
+    path.write_text(yaml.safe_dump(base, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+def test_numbers_differing_only_in_case_are_refused_not_overwritten(tmp_path):
+    # macOS and Windows file names ignore case: the second draft used to replace the first while the run counted two.
+    out = tmp_path / "out"
+    results, _ = _batch(out, [_form_numbered(tmp_path / "a.yaml", "DEV-2026-2203"),
+                              _form_numbered(tmp_path / "b.yaml", "dev-2026-2203")])
+    assert [r.ok for r in results] == [True, False]
+    assert "DEV-2026-2203" in results[1].error and "덮어쓰지 않습니다" in results[1].error
+    assert sorted(p.name for p in out.glob("*_draft.md")) == ["DEV-2026-2203_draft.md"]
+    assert "| Deviation 번호 | DEV-2026-2203 |" in (out / "DEV-2026-2203_draft.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("dev_id, file_name", [
+    ("DEV/2026/01", "DEV_2026_01_draft.md"),      # used to stop the run with a traceback (no such folder)
+    ("../escaped", ".._escaped_draft.md"),         # used to write the draft outside the output folder
+    ("DEV:2026*01", "DEV_2026_01_draft.md"),       # characters a Windows file name cannot hold
+    ("DEV-2026-2203", "DEV-2026-2203_draft.md"),   # an ordinary number keeps its file name
+    ("품질-2026-01", "품질-2026-01_draft.md"),
+])
+def test_draft_file_name_is_safe_and_the_draft_keeps_the_number(tmp_path, dev_id, file_name):
+    out = tmp_path / "out"
+    results, _ = _batch(out, [_form_numbered(tmp_path / "f.yaml", dev_id)])
+    assert results[0].ok, results[0].error
+    assert sorted(p.name for p in out.glob("*_draft.md")) == [file_name]
+    assert not list(tmp_path.glob("*_draft.md"))
+    md = (out / file_name).read_text(encoding="utf-8").replace("\\", "")   # Markdown escapes (\*) aside
+    assert f"| Deviation 번호 | {dev_id} |" in md
+
+
 def test_malformed_yaml_is_a_rejection_not_a_crash(tmp_path):
     bad = tmp_path / "bad.yaml"
     bad.write_text("id: DEV-1\ntitle: [unclosed\n", encoding="utf-8")

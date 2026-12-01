@@ -401,8 +401,17 @@ export function missingRequired(f) {
     flags: RULES.required_flags.filter(k => f.flags[k] !== true && f.flags[k] !== false),
   };
 }
-export function validate(f, history) {
+// The number of an earlier draft this one clashes with, or "". Two numbers clash when they give the same draft file name,
+// ignoring case (macOS and Windows file names ignore case): the CLI keeps the first form of a run and refuses the second
+// rather than overwrite its draft. Here the later draft (earlier = the drafts made before it) is held the same way.
+export function takenBy(f, earlier) {
+  if (!String(f.id || "").trim()) return "";
+  const key = fileBase(f.id).toLowerCase(), e = earlier.find(x => String(x.id || "").trim() && fileBase(x.id).toLowerCase() === key);
+  return e ? e.id.trim() : "";
+}
+export function validate(f, history, takenId) {
   const errs = [];
+  if (takenId) errs.push({ code: "dup-id", text: "같은 번호의 초안이 이미 있음: " + takenId, targets: ["id"] });
   const m = missingRequired(f);
   if (m.fields.length) errs.push({ code: "missing", text: "필수 항목 누락: " + m.fields.map(k => FIELD_LABEL[k] || k).join(", "), targets: m.fields });
   if (m.flags.length) errs.push({ code: "unanswered", text: "예/아니오 미응답: " + m.flags.map(k => FLAG_NAME[k]).join(", "), targets: m.flags.map(k => "flag-" + k) });
@@ -673,8 +682,8 @@ export function completeness(f) {
     fieldsDone: RULES.required_fields.length - m.fields.length, flagsDone: RULES.required_flags.length - m.flags.length };
 }
 // How many things each form step still needs (required items missing or invalid).
-export function stepIssues(f, history) {
-  const errs = validate(f, history);
+export function stepIssues(f, history, takenId) {
+  const errs = validate(f, history, takenId);
   const targets = new Set(errs.flatMap(e => e.targets));
   return STEPS.map(s => {
     if (s.id === "s6") return [...targets].filter(t => t.startsWith("flag-")).length;
@@ -690,8 +699,8 @@ export function stepOfTarget(target) {
 }
 // Everything the lists and cards need to know about one form.
 // level: the proposed grade, only for a form the CLI would draft. A form with anything missing has no proposal ("none").
-export function inspect(form, history, dueDays, today) {
-  const errs = validate(form, history);
+export function inspect(form, history, dueDays, today, takenId) {
+  const errs = validate(form, history, takenId);
   const prop = proposal(form, history);
   const look = lookup(form, history);
   const due = dueDate(form, dueDays);

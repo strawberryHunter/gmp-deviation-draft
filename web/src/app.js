@@ -118,8 +118,9 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
   function item(d) {
     if (d.autoToday) d.form.today = E.todayISO();
     const hist = E.pickHistory(d.form, S.history, S.sampleHistory);
-    const x = E.inspect(d.form, hist, S.settings.dueDays, E.todayISO());
-    return Object.assign(x, { d, form: d.form, hist, savedAt: d.savedAt, status: E.statusOf(d, x.errs) });
+    const taken = E.takenBy(d.form, S.drafts.slice(0, Math.max(S.drafts.indexOf(d), 0)).map(x => x.form));
+    const x = E.inspect(d.form, hist, S.settings.dueDays, E.todayISO(), taken);
+    return Object.assign(x, { d, form: d.form, hist, taken, savedAt: d.savedAt, status: E.statusOf(d, x.errs) });
   }
   const items = () => S.drafts.map(item);
   const draftOf = uid => S.drafts.find(d => d.uid === uid);
@@ -252,7 +253,8 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
       res.errors = parsed.errors; res.notes = parsed.notes;
       if (!parsed.form) continue;
       const id = parsed.form.id.trim();
-      if (id && S.drafts.some(d => d.form.id.trim() === id)) { res.errors = ["같은 번호의 초안이 이미 있음: " + id]; continue; }
+      const taken = E.takenBy(parsed.form, S.drafts.map(d => d.form));
+      if (taken) { res.errors = ["같은 번호의 초안이 이미 있음: " + taken]; continue; }
       if (parsed.form.synthetic && !S.sampleHistory) S.sampleHistory = await E.parseHistory("예시 이력 (합성).csv", SAMPLE_HISTORY);
       newDraft(parsed.form, true); res.id = id;
     }
@@ -656,7 +658,15 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
         oninput: e => { f[k] = e.target.value; if (k === "today") d.autoToday = false; edited(d); } }, common));
       input.value = f[k] || "";
     }
-    return h("div", { class: "field" + (opt.wide ? " wide" : "") }, h("label", { for: id }, E.FIELD_LABEL[k], req ? h("span", { class: "req", "aria-hidden": "true", text: "*" }) : null, req ? h("span", { class: "sr", text: "필수" }) : null), input);
+    // The number field says at once when an earlier draft has the same number (the line under it, on every screen size).
+    const msg = k === "id" ? h("p", { class: "fmsg", id: "f-id-msg", hidden: true }) : null;
+    if (msg) input.setAttribute("aria-describedby", "f-id-msg");
+    return h("div", { class: "field" + (opt.wide ? " wide" : "") }, h("label", { for: id }, E.FIELD_LABEL[k], req ? h("span", { class: "req", "aria-hidden": "true", text: "*" }) : null, req ? h("span", { class: "sr", text: "필수" }) : null), input, msg);
+  }
+  function showTaken(i) {
+    const msg = $("#f-id-msg"), input = $("#f-id"); if (!msg || !input) return;
+    msg.textContent = i.taken ? "같은 번호의 초안이 이미 있음: " + i.taken : ""; msg.hidden = !i.taken;
+    if (i.taken) input.setAttribute("aria-invalid", "true"); else if (!(S.edit && S.edit.checked && i.errs.some(e => e.targets.includes("id")))) input.removeAttribute("aria-invalid");
   }
   function stepBody(d, n) {
     const f = d.form, s = E.STEPS[n], i = item(d);
@@ -727,7 +737,8 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     if (key === "detected_at" && i.due) help = [help[0], "발견일 + " + S.settings.dueDays + "일 = " + i.due + " · " + help[1]];
     const p = i.prop;
     fill(box,
-      h("div", { class: "acard" }, h("h3", { text: "이 칸" }), h("p", { class: "fname", text: name }), h("p", { text: help[0] }), h("p", { class: "muted small", text: "근거 · " + help[1] })),
+      h("div", { class: "acard" }, h("h3", { text: "이 칸" }), h("p", { class: "fname", text: name }),
+        h("p", { text: help[0] }), h("p", { class: "muted small", text: "근거 · " + help[1] })),
       h("div", { class: "acard" }, h("h3", { text: "도구 제안 등급" }), h("div", {}, gradeChip(i, " (제안)", true)),
         p ? [h("ul", {}, p.reasons.map(r => h("li", { text: r }))),
           p.lower.length ? h("p", { class: "muted small", text: "그 밖에 해당: " + p.lower.map(x => "[" + E.levelLabel(x[0]) + "] " + x[1]).join(" · ") }) : null]
@@ -736,7 +747,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
   }
   function refreshEditor() {
     const d = draftOf(S.edit.uid), i = item(d), f = d.form;
-    const issues = E.stepIssues(f, i.hist);
+    const issues = E.stepIssues(f, i.hist, i.taken);
     fill($("#e-title"), h("b", { text: f.id || "새 초안" }), h("span", { text: f.title || "제목 없음" }));
     fill($("#e-chips"), h("span", { class: "chip", text: E.STATUS_LABEL[i.status] }), f.synthetic ? h("span", { class: "chip info", text: "합성" }) : null,
       h("span", { class: "chip tint", title: "입력과 파일은 이 브라우저 안에서만 처리됨. 외부 전송 없음" }, ic("lock"), "로컬 처리"));
@@ -747,6 +758,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
       h("span", { class: "txt", text: "필수 " + i.comp.fieldsDone + "/" + E.RULES.required_fields.length + " · 질문 " + i.comp.flagsDone + "/" + E.RULES.required_flags.length }),
       h("div", { class: "bar", role: "img", "aria-label": "완성도 " + i.comp.done + "/" + i.comp.total }, h("i", { style: "width:" + Math.round(100 * i.comp.done / i.comp.total) + "%" })),
       gradeChip(i, null, true));
+    showTaken(i);
     renderAside(d);
   }
   function renderEditor() {

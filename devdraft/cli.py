@@ -76,9 +76,16 @@ def run_sources(rules: dict, rules_path: Path, history: list[dict], history_path
     }
 
 
+def draft_file_base(dev_id: str) -> str:
+    """File name of a draft without extension: the number, with anything other than letters, digits, Hangul, '.', '-'
+    and '_' replaced by '_' (the browser page's rule, web/src/engine.js fileBase). The draft itself keeps the number as
+    written. Without this, 'DEV/2026/01' stopped the run with a traceback and '../x' wrote outside the output folder."""
+    return re.sub(r"[^A-Za-z0-9_.\-가-힣]+", "_", dev_id.strip() or "deviation") + "_draft"
+
+
 def draft_one(form: Path, rules: dict, history: list[dict], out_dir: Path,
               today: date | None = None, want_docx: bool = False,
-              seen_ids: set[str] | None = None, sources: dict | None = None) -> FormResult:
+              seen_ids: dict[str, str] | None = None, sources: dict | None = None) -> FormResult:
     """Draft one form. Raises IntakeError if the form is rejected."""
     dev = load(form, rules)
     when = detected_datetime(dev.detected_at)
@@ -92,10 +99,17 @@ def draft_one(form: Path, rules: dict, history: list[dict], out_dir: Path,
             "반복성 조회 이력이 합성(가짜) 데이터입니다 — 실제 양식에 가짜 반복 건이 붙습니다. "
             "--history 로 실제 이력 CSV를 지정하십시오. (연습용 양식이면 양식에 synthetic: true)"
         )
+    base = draft_file_base(dev.id)
     if seen_ids is not None:
-        if dev.id in seen_ids:
+        # Keyed by file name ignoring case: on macOS and Windows 'dev-1' and 'DEV-1' are the same file, and the second
+        # draft silently replaced the first while the run still counted two.
+        first = seen_ids.get(base.lower())
+        if first == dev.id:
             raise IntakeError(f"같은 deviation 번호({dev.id})의 양식이 이번 실행에 이미 있습니다 — 덮어쓰지 않습니다.")
-        seen_ids.add(dev.id)
+        if first is not None:
+            raise IntakeError(f"초안 파일 이름({base}.md)이 앞 양식의 번호 {first}와 같아집니다 "
+                              f"(대소문자·기호만 다름) — 덮어쓰지 않습니다. 번호를 확인하십시오.")
+        seen_ids[base.lower()] = dev.id
     rec = find_recurrence(dev, history, rules, today)
     level, reasons = propose_class(dev, rules, len(rec))
     reasons = qualify_for_unchecked_recurrence(dev, rules, level, reasons)
@@ -106,11 +120,11 @@ def draft_one(form: Path, rules: dict, history: list[dict], out_dir: Path,
                          self_in_history=any((h.get("dev_id") or "").strip() == dev.id for h in history),
                          sources={**(sources or {}), "form": form.name, "form_sha": _sha256(form)} if sources else None)
     out_dir.mkdir(parents=True, exist_ok=True)
-    md_path = out_dir / f"{dev.id}_draft.md"
+    md_path = out_dir / f"{base}.md"
     md_path.write_text(md, encoding="utf-8")
     if want_docx:
         from .docx_out import markdown_to_docx
-        markdown_to_docx(md, out_dir / f"{dev.id}_draft.docx")
+        markdown_to_docx(md, out_dir / f"{base}.docx")
     return FormResult(file=form.name, ok=True, dev_id=dev.id, title=dev.title,
                       proposed=level, reasons=reasons, recurrence_count=len(rec),
                       recurrence_checked=not unmatched_keys(dev, rules),
@@ -143,7 +157,7 @@ def run_batch(forms: list[Path], rules_path: Path, history_path: Path, out_dir: 
     check_rules(rules)
     history = _history(history_path, rules, today, quiet=False)
     src = run_sources(rules, rules_path, history, history_path, today)
-    results, seen = [], set()
+    results, seen = [], {}
     for f in forms:
         try:
             r = draft_one(f, rules, history, out_dir, today, want_docx, seen, src)
