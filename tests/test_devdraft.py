@@ -300,6 +300,28 @@ def test_duplicate_id_in_one_run_is_rejected_not_overwritten(tmp_path):
     assert "이미 있습니다" in results[1].error
 
 
+@pytest.mark.parametrize("blank", ["   ", "\u3000", " \t ", "\ufeff", "\n \n"])
+def test_required_text_of_only_spaces_is_missing_not_drafted(tmp_path, blank):
+    # A title or finder of only spaces (a full-width one from a Korean keyboard, or what the browser page saves for a box left
+    # with spaces) made a draft with a blank title, "초안 1건 · 거부 0건"; the browser page counts it as missing.
+    base = yaml.safe_load((INTAKE / "DEV-2026-2203.yaml").read_text(encoding="utf-8"))
+    base["title"], base["detected_by"] = blank, blank
+    p = tmp_path / "f.yaml"
+    p.write_text(yaml.safe_dump(base, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(IntakeError, match="필수 항목 누락: title, detected_by"):
+        load(p, RULES)
+
+
+def test_discovery_time_of_only_spaces_is_reported_once_as_missing(tmp_path):
+    base = yaml.safe_load((INTAKE / "DEV-2026-2203.yaml").read_text(encoding="utf-8"))
+    base["detected_at"] = "  "
+    p = tmp_path / "f.yaml"
+    p.write_text(yaml.safe_dump(base, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(IntakeError) as e:
+        load(p, RULES)
+    assert "필수 항목 누락: detected_at" in str(e.value) and "실제 날짜·시각" not in str(e.value)
+
+
 def _form_numbered(path: Path, dev_id: str) -> Path:
     base = yaml.safe_load((INTAKE / "DEV-2026-2203.yaml").read_text(encoding="utf-8"))
     base["id"] = dev_id

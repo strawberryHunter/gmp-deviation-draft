@@ -537,6 +537,17 @@ test("discovery time: the page accepts exactly what the CLI accepts (no 2026-02-
   assert.equal(E.dueDate(f, 30), null);
 });
 
+test("a required text of only blank characters is missing, on the page and in the CLI alike", () => {
+  // Every character JavaScript's trim() removes, and a few it keeps (zero-width space, NEL, a letter).
+  const vals = ["", " ", "\t", "\n", "\r", "\v", "\f", "\u00a0", "\u1680", "\u2000", "\u2005", "\u200a", "\u2028", "\u2029", "\u202f", "\u205f", "\u3000", "\ufeff",
+    " \u3000\t\n", "\u200b", "\u0085", "x", " x ", "\u3000제목"];
+  const py = JSON.parse(execFileSync(PY, ["-c", "import json,sys; from devdraft.intake import is_blank; " +
+    "print(json.dumps([is_blank(v) for v in json.loads(sys.stdin.buffer.read().decode('utf-8'))]))"], { cwd: REPO, input: JSON.stringify(vals), encoding: "utf8" }));
+  const page = vals.map(v => { const f = good(); f.title = v; return E.missingRequired(f).fields.includes("title"); });
+  assert.deepEqual(page, py);
+  assert.deepEqual(page.slice(-6), [true, false, false, false, false, false]);
+});
+
 /* ---------- one draft per number (the CLI refuses the second form of a run rather than overwrite) ---------- */
 test("a number an earlier draft already has holds the later draft, as the CLI refuses the second form of a run", async () => {
   const a = good(), b = good();
