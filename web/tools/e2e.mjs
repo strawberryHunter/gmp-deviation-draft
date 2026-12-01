@@ -370,6 +370,76 @@ await job("저장: 뷰어가 거절하거나 저장을 못 쓰는 화면", async
   await ctx.close();
 });
 
+await job("저장: 같은 화면을 탭 여러 개로 열어도 다른 탭에서 쓴 초안이 사라지지 않음", async () => {
+  // Each tab used to write its whole list over the saved one: closing an old tab erased a draft written in a newer tab.
+  const { page: t1, click, ctx } = await open();
+  const tab = async () => { const p = await ctx.newPage(); p.on("pageerror", e => bad.push("page error: " + e.message));
+    p.on("console", m => { if (m.type() === "error") bad.push("console error: " + m.text()); }); await p.goto(url, { waitUntil: "load" }); return p; };
+  const saved = () => t1.context().pages().at(-1).evaluate(() => { const s = localStorage.getItem("deviation-desk-data-v1"); return s && JSON.parse(s).drafts.map(d => d.form.id); });
+  const toastHas = (p, t) => p.waitForFunction(x => document.querySelector("#toast").textContent.includes(x), t);
+  await click("#loadExamples"); await t1.waitForSelector(".card");
+  await click("#moreBtn"); await click(".menu .switch"); await t1.keyboard.press("Escape");
+  const t2 = await tab(); await t2.waitForSelector(".card");
+  await t2.click('button:has-text("새 초안") >> visible=true'); await t2.keyboard.type("DEV-2026-9100");
+  await t1.waitForSelector('.card:has-text("DEV-2026-9100")', { timeout: 3000 });   // the old tab shows it without a reload
+  // A draft deleted in the old tab goes away in the other one, and the draft being typed there keeps its cursor.
+  await click('.card:has-text("DEV-2026-2302") .more'); await click('.menu button:has-text("삭제")');
+  await t2.waitForFunction(() => !window.__desk.S.drafts.some(d => d.form.id === "DEV-2026-2302"), null, { timeout: 3000 });
+  assert.equal(await t2.evaluate(() => document.activeElement.id), "f-id", "the editor in the other tab is not rebuilt");
+  await t2.keyboard.type("-B"); await t2.waitForTimeout(400);
+  await t1.close({ runBeforeUnload: true });   // the old tab writes on its way out
+  assert.deepEqual((await saved()).filter(id => /9100|2302/.test(id)), ["DEV-2026-9100-B"]);
+  const t3 = await tab(); await t3.waitForSelector(".card");
+  assert.equal(await t3.locator('.card:has-text("DEV-2026-9100-B")').count(), 1); assert.equal(await t3.locator('.card:has-text("DEV-2026-2302")').count(), 0);
+  // The same draft changed in two tabs: the later change stands, and the other tab reopens it with that change.
+  await t2.keyboard.press("Escape"); await t2.keyboard.press("Escape"); await t2.click('.card:has-text("DEV-2026-2201") .open');
+  await t3.click('.card:has-text("DEV-2026-2201") .open'); await t3.fill("#f-detected_by", "QC 분석원 (탭 3)"); await t3.waitForTimeout(400);
+  await toastHas(t2, "다른 탭에서 고친 내용으로 다시 엶");
+  assert.equal(await t2.inputValue("#f-detected_by"), "QC 분석원 (탭 3)");
+  // Deleted in one tab while open in another: that tab goes back to the list and says why.
+  await t3.keyboard.press("Escape"); await t3.keyboard.press("Escape");
+  await t3.click('.card:has-text("DEV-2026-2201") .more'); await t3.click('.menu button:has-text("삭제")');
+  await toastHas(t2, "다른 탭에서 이 초안을 지움");
+  assert.equal(await t2.locator("#editor").isVisible(), false);
+  // A history file loaded in one tab is used in the other, and the other tab's next write keeps it (it used to write "no history").
+  const real = await t3.evaluate(() => window.__desk.S.sampleHistory.text.split("\n").map(l => l.split(",").slice(0, 7).join(",")).join("\n"));
+  await t3.click('button:has-text("새 초안") >> visible=true');
+  await t3.setInputFiles('#step-s7 input[type=file]', { name: "qms_history.csv", mimeType: "text/csv", buffer: Buffer.from(real, "utf8") });
+  await toastHas(t3, "이력 51건");
+  await t2.waitForFunction(() => (window.__desk.S.history || { rows: [] }).rows.length === 51, null, { timeout: 3000 });
+  await t2.click('.card:has-text("DEV-2026-2203") .more'); await t2.click('.menu button:has-text("삭제")'); await t2.waitForTimeout(400);
+  assert.equal(await t2.evaluate(() => JSON.parse(localStorage.getItem("deviation-desk-data-v1")).history.name), "qms_history.csv");
+  // 전체 지움 in one tab empties the other too (it does not come back from the other tab's next write).
+  await t3.keyboard.press("Escape"); await t3.keyboard.press("Escape");
+  await t3.click("#moreBtn"); await t3.click('.menu button:has-text("전체 지움")'); await t3.click('.menu button:has-text("전체 지움")');
+  await t2.waitForFunction(() => !window.__desk.S.drafts.length && !window.__desk.S.history, null, { timeout: 3000 });
+  assert.deepEqual(await saved(), []);
+  // Saving turned off in one tab: the other stops writing (it would put back what was just removed) and offers to turn it on.
+  await t3.click("#moreBtn"); await t3.click(".menu .switch"); await t3.keyboard.press("Escape");
+  await toastHas(t2, "다른 탭에서 브라우저 저장을 끔");
+  await t2.click('button:has-text("새 초안") >> visible=true'); await t2.keyboard.type("DEV-2026-9300"); await t2.waitForTimeout(400);
+  assert.equal(await saved(), null);
+  await ctx.close();
+});
+
+await job("저장: 탭에만 보관하던 탭이 나중에 저장을 켜면 두 탭의 초안을 합치고, 그 뒤로는 아무도 쓰지 않음", async () => {
+  const { page: y, click, ctx } = await open();
+  await click('button:has-text("새 초안") >> visible=true'); await y.keyboard.type("DEV-2026-9400");
+  await y.keyboard.press("Escape"); await y.keyboard.press("Escape");
+  const x = await ctx.newPage(); x.on("pageerror", e => bad.push("page error: " + e.message)); await x.goto(url, { waitUntil: "load" });
+  await x.click("#loadExamples"); await x.waitForSelector(".card");
+  await x.click("#moreBtn"); await x.click(".menu .switch"); await x.keyboard.press("Escape");
+  await click("#moreBtn"); await click(".menu .switch"); await y.keyboard.press("Escape");
+  await x.waitForSelector('.card:has-text("DEV-2026-9400")', { timeout: 3000 });
+  assert.equal(await y.locator(".card").count(), 9); assert.equal(await x.locator(".card").count(), 9);
+  // The two tabs list the drafts in different orders. That alone once made them write back and forth, three times a second.
+  const count = p => p.evaluate(() => { window.__writes = 0; const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === "deviation-desk-data-v1") window.__writes++; return set.call(this, k, v); }; });
+  await count(x); await count(y); await y.waitForTimeout(1500);
+  assert.deepEqual([await x.evaluate(() => window.__writes), await y.evaluate(() => window.__writes)], [0, 0], "writes while nobody does anything");
+  await ctx.close();
+});
+
 await job("화면 초안을 CLI 양식으로 내보내고 다시 가져오기", async () => {
   const { page, click, clicks, ctx } = await open();
   await click("#loadExamples"); await page.waitForSelector(".card");

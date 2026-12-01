@@ -437,6 +437,35 @@ test("isDraftShape: stored data that this version cannot open is recognised", ()
   assert.equal(E.isDraftShape(null), false);
   const f = good(); f.parameters = "x"; assert.equal(E.isDraftShape({ uid: "d", form: f }), false);
 });
+test("mergeDrafts: two tabs share one saved list; a newer draft, a new one and a deleted one each survive as they should", () => {
+  const d = (uid, at, note) => ({ uid, savedAt: 1, at, note });
+  const ids = list => list.map(x => x.uid + (x.note ? ":" + x.note : ""));
+  // The bug: an old tab (a, b) wrote over a list another tab had grown (a, b, c). Now c, made there, is kept.
+  assert.deepEqual(ids(E.mergeDrafts([d("a", 1), d("b", 1)], [d("a", 1), d("b", 1), d("c", 5)], new Set(["a", "b"]))), ["a", "b", "c"]);
+  // A draft made here and not yet written is kept; one this tab had seen and the other tab deleted is dropped.
+  assert.deepEqual(ids(E.mergeDrafts([d("a", 1), d("b", 1), d("n", 9)], [d("a", 1)], new Set(["a", "b"]))), ["a", "n"]);
+  // A draft this tab deleted stays deleted, though the saved list still has it.
+  assert.deepEqual(ids(E.mergeDrafts([d("a", 1)], [d("a", 1), d("b", 1)], new Set(["a", "b"]))), ["a"]);
+  // Both changed one draft: the later change wins; on a tie this tab's copy stays (the editor holds it).
+  const mine = d("a", 4, "here"), tie = d("a", 4, "there");
+  assert.deepEqual(ids(E.mergeDrafts([mine], [d("a", 7, "there")], new Set(["a"]))), ["a:there"]);
+  assert.deepEqual(ids(E.mergeDrafts([mine], [d("a", 2, "there")], new Set(["a"]))), ["a:here"]);
+  assert.equal(E.mergeDrafts([mine], [tie], new Set(["a"]))[0], mine);
+  // A tab that kept drafts only in the tab and then turns saving on (seen nothing) adds them to what is saved.
+  assert.deepEqual(ids(E.mergeDrafts([d("x", 3)], [d("a", 1), d("b", 1)], new Set())), ["x", "a", "b"]);
+  // Drafts saved before this version have no change time: the save time stands in.
+  assert.equal(E.changedAt({ savedAt: 6 }), 6); assert.equal(E.changedAt({ savedAt: 6, at: 8 }), 8);
+  // Clearing everything in one tab empties the other (it had seen them all), nothing else is lost.
+  assert.deepEqual(ids(E.mergeDrafts([d("a", 1), d("b", 1)], [], new Set(["a", "b"]))), []);
+});
+test("differsFromSaved: only a draft or a later change the saved list lacks; never the order", () => {
+  const d = (uid, at) => ({ uid, savedAt: 1, at });
+  assert.equal(E.differsFromSaved([d("x", 3), d("a", 1)], [d("a", 1), d("x", 3)]), false);   // two tabs, two orders: nothing to write
+  assert.equal(E.differsFromSaved([d("a", 1), d("x", 3)], [d("a", 1)]), true);
+  assert.equal(E.differsFromSaved([d("a", 2)], [d("a", 1)]), true);
+  assert.equal(E.differsFromSaved([d("a", 1)], [d("a", 1), d("b", 1)]), true);
+  assert.equal(E.differsFromSaved([d("a", 1), d("b", 1)], [d("a", 1), d("c", 1)]), true);
+});
 test("agoLabel", () => {
   const now = 1e12;
   assert.deepEqual([0, 59e3, 5 * 60e3, 3 * 3600e3, 50 * 3600e3].map(d => E.agoLabel(now - d, now)),
