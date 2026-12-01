@@ -755,9 +755,25 @@ export function cloneForNew(f, today) {
 }
 // Measurements copied from a spreadsheet range (tab-separated cells): 항목, 기준, 실측, 비고 in that order.
 // Text is kept exactly as copied. A first row that is a header is skipped. Returns [] when the text is not a cell range.
+// Rows of cells in a copied spreadsheet range. Excel and Google Sheets put a cell holding a line break (Alt+Enter) or a tab in quotes,
+// doubling its own quotes: that is one cell, and its line breaks become spaces (a measurement box holds one line). Read line by line,
+// it became an extra row with the values under the wrong names. Every other cell is taken exactly as copied, quotes included.
+function rangeCells(text) {
+  const s = String(text).replace(/\r\n?/g, "\n"), rows = [[]];
+  for (let i = 0; i < s.length;) {
+    let cell = null, end = i;
+    const q = s[i] === '"' ? /^"((?:[^"]|"")*)"(?=\t|\n|$)/.exec(s.slice(i)) : null;
+    if (q && /[\n\t]|""/.test(q[1])) { cell = q[1].replace(/""/g, '"').replace(/\s*[\n\t]\s*/g, " "); end = i + q[0].length; }
+    else { while (end < s.length && s[end] !== "\t" && s[end] !== "\n") end++; cell = s.slice(i, end); }
+    rows[rows.length - 1].push(cell);
+    if (s[end] === "\n") rows.push([]);
+    i = end + 1;
+  }
+  return rows;
+}
 export function parseParamPaste(text) {
   if (!/\t/.test(String(text || ""))) return [];
-  const rows = String(text).replace(/\r\n?/g, "\n").split("\n").map(l => l.split("\t").map(c => c.trim())).filter(r => r.some(c => c));
+  const rows = rangeCells(text).map(r => r.map(c => c.trim())).filter(r => r.some(c => c));
   if (rows.length && /^(항목|항목명|parameter|name)$/i.test(rows[0][0])) rows.shift();
   return rows.map(r => ({ name: r[0] || "", spec: r[1] || "", actual: r[2] || "", duration: r.slice(3).filter(c => c).join(" ") }));
 }

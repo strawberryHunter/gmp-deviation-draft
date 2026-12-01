@@ -275,11 +275,14 @@ await job("측정값: Excel 범위를 한 번에 붙여넣기", async () => {
   const { page, click, ctx } = await open();
   await click("#side .new");
   await click('#step-s5 button:has-text("측정값 추가")');
-  await page.evaluate(() => navigator.clipboard.writeText("항목\t기준\t실측\t비고\nElution pH\t3.40-3.60\t3.62\t6 min\nTOC\t≤ 500 ppb\t412 ppb\t"));
+  // As Excel copies it: rows end in CR LF, and a cell with a line break in it (Alt+Enter) comes in quotes.
+  await page.evaluate(() => navigator.clipboard.writeText('항목\t기준\t실측\t비고\r\nElution pH\t3.40-3.60\t3.62\t"6 min\n(14:20-14:26)"\r\nTOC\t≤ 500 ppb\t412 ppb\t\r\n'));
   await page.keyboard.press("ControlOrMeta+V");
-  await page.waitForFunction(() => document.querySelectorAll("#f-parameters .prow").length === 2);
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("측정값"));
+  assert.equal(await page.locator("#f-parameters .prow").count(), 2);
   assert.deepEqual(await page.evaluate(() => window.__desk.S.drafts[0].form.parameters),
-    [{ name: "Elution pH", spec: "3.40-3.60", actual: "3.62", duration: "6 min" }, { name: "TOC", spec: "≤ 500 ppb", actual: "412 ppb", duration: "" }]);
+    [{ name: "Elution pH", spec: "3.40-3.60", actual: "3.62", duration: "6 min (14:20-14:26)" }, { name: "TOC", spec: "≤ 500 ppb", actual: "412 ppb", duration: "" }]);
+  assert.equal(await page.inputValue("#f-parameters .prow:first-child input[data-k=duration]"), "6 min (14:20-14:26)");
   await ctx.close();
   return "행마다 클릭 1번 + 4칸 입력 → 붙여넣기 1번";
 });

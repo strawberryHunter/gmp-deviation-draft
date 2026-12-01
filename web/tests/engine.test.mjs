@@ -416,6 +416,14 @@ test("parseParamPaste: a copied Excel range becomes measurement rows, text uncha
   assert.deepEqual(E.parseParamPaste("한 칸짜리 문장"), [], "a single cell is an ordinary paste");
   assert.deepEqual(E.parseParamPaste(""), []);
 });
+test("parseParamPaste: a cell with a line break (Alt+Enter) stays one cell, the way Excel and Google Sheets copy it", () => {
+  // Such a cell comes in quotes. Read line by line it became an extra row: 기준 "3.40-, then a row 3.60" with the actual 3.62 under 기준.
+  assert.deepEqual(E.parseParamPaste('Elution pH\t"3.40-\n3.60"\t3.62\t"6 min\r\n(14:20-14:26)"\r\nTOC\t≤ 500 ppb\t412 ppb\t\r\n'),
+    [{ name: "Elution pH", spec: "3.40- 3.60", actual: "3.62", duration: "6 min (14:20-14:26)" }, { name: "TOC", spec: "≤ 500 ppb", actual: "412 ppb", duration: "" }]);
+  assert.deepEqual(E.parseParamPaste('pH\t"기준 ""A""\n3.4-3.6"\t3.62'), [{ name: "pH", spec: '기준 "A" 3.4-3.6', actual: "3.62", duration: "" }], "quotes inside such a cell");
+  assert.deepEqual(E.parseParamPaste('Pipe\t5" line\t"A" grade\t"3.62"\n"Flow"\t1,000\t\t'), [{ name: "Pipe", spec: '5" line', actual: '"A" grade', duration: '"3.62"' },
+    { name: '"Flow"', spec: "1,000", actual: "", duration: "" }], "every other cell exactly as copied, its quotes too");
+});
 test("missingLabel: names what is missing, up to two", () => {
   const f = good(); assert.equal(E.missingLabel(f), "");
   f.detected_by = ""; assert.equal(E.missingLabel(f), "빠짐 · 발견자");
