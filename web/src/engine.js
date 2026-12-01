@@ -411,6 +411,12 @@ export function formFromRaw(raw, today, template) {
   if (raw.parameters != null && (!Array.isArray(raw.parameters) || raw.parameters.some(p => !p || typeof p !== "object"))) errors.push("parameters는 '- name: …' 목록이어야 함");
   const lists = TEXT_FIELDS.filter(k => Array.isArray(raw[k]));
   if (lists.length) errors.push("글자 칸에 목록이 있음: " + lists.join(", "));
+  // true/false in a text item, or a measurement value that is not text: the CLI refuses these (quoted, they are read as written).
+  const bools = TEXT_FIELDS.filter(k => typeof raw[k] === "boolean");
+  if (bools.length) errors.push("글자 칸에 true/false가 있음: " + bools.join(", ") + " · 글자라면 큰따옴표로 감싸기");
+  const odd = (Array.isArray(raw.parameters) ? raw.parameters : []).flatMap((p, n) => p && typeof p === "object"
+    ? Object.keys(p).filter(k => p[k] != null && typeof p[k] !== "string").map(k => "parameters " + (n + 1) + "번째 " + k) : []);
+  if (odd.length) errors.push("측정값에 글자로 읽히지 않는 값: " + odd.join(", ") + " · 큰따옴표로 감싸기");
   if (errors.length) return { form: null, errors, notes };
   const f = blankForm(today);
   f.synthetic = raw.synthetic === true;

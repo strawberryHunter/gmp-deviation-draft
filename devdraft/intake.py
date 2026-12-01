@@ -142,6 +142,15 @@ def is_blank(value) -> bool:
     return isinstance(value, str) and not value.strip(_BLANK)
 
 
+def _text_fields() -> list[str]:
+    return [n for n, f in Deviation.__dataclass_fields__.items() if f.type in (str, "str")]
+
+
+def _kind(v) -> str:
+    """How YAML read a value that is not text, in the words of the message."""
+    return "true/false" if isinstance(v, bool) else "목록" if isinstance(v, list) else "묶음" if isinstance(v, dict) else type(v).__name__
+
+
 def _short(v, n: int = 20) -> str:
     s = str(v)
     return s if len(s) <= n else s[:n] + "…"
@@ -170,9 +179,15 @@ def load(path: str | Path, rules: dict) -> Deviation:
     if unknown:
         problems.append(f"알 수 없는 항목: {', '.join(sorted(unknown))}")
 
-    missing = [f for f in rules["required_fields"] if not raw.get(f) or is_blank(raw[f])]
+    # true/false, a [list] or a {map} in a text item is not what was written as text: the draft showed Python's spelling
+    # (True, ['A', 'B']) or the run stopped with a traceback. Quoted, the same characters are read as written.
+    not_text = [k for k in _text_fields() if raw.get(k) is not None and not isinstance(raw[k], str)]
+    missing = [f for f in rules["required_fields"] if f not in not_text and (not raw.get(f) or is_blank(raw[f]))]
     if missing:
         problems.append(f"필수 항목 누락: {', '.join(missing)}")
+    if not_text:
+        problems.append(f"글자로 읽히지 않는 값: {', '.join(f'{k}({_kind(raw[k])})' for k in not_text)} — "
+                        "값 전체를 큰따옴표로 감싸면 적힌 그대로 읽습니다 (예: title: \"[긴급] …\")")
 
     flags = rules.get("required_flags") or []
     unanswered = [f for f in flags if raw.get(f) is None]
@@ -198,9 +213,17 @@ def load(path: str | Path, rules: dict) -> Deviation:
     )
     if broken:
         problems.append(f"한 줄로 적어야 하는 항목에 줄바꿈이 있음: {', '.join(broken)}")
-    for n, prm in enumerate(raw.get("parameters") or [], 1):
-        if isinstance(prm, dict) and any(isinstance(v, str) and "\n" in v.strip() for v in prm.values()):
+    params = raw.get("parameters")
+    if params is not None and not (isinstance(params, list) and all(isinstance(p, dict) for p in params)):
+        problems.append("parameters는 '- name: …' 형태의 목록이어야 합니다")
+        params = []
+    for n, prm in enumerate(params or [], 1):
+        if any(isinstance(v, str) and "\n" in v.strip() for v in prm.values()):
             problems.append(f"parameters {n}번째 항목에 줄바꿈이 있음 — 한 줄로 적으십시오")
+        odd = [k for k, v in prm.items() if v is not None and not isinstance(v, str)]
+        if odd:
+            problems.append(f"parameters {n}번째 항목에 글자로 읽히지 않는 값: {', '.join(f'{k}({_kind(prm[k])})' for k in odd)} — "
+                            "값 전체를 큰따옴표로 감싸십시오")
 
     when = raw.get("detected_at")
     if when and not is_blank(when) and detected_datetime(when) is None:
@@ -214,4 +237,5 @@ def load(path: str | Path, rules: dict) -> Deviation:
 
     if problems:
         raise IntakeError(" / ".join(problems))
-    return Deviation(**raw)
+    # An optional text item left empty (`equipment_id:` with nothing after it) is an empty text, as `equipment_id: ''` is.
+    return Deviation(**{k: "" if v is None and k in _text_fields() else [] if v is None and k == "parameters" else v for k, v in raw.items()})
