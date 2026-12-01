@@ -128,6 +128,38 @@ export function isISODate(s) {
   return !isNaN(d) && d.toISOString().slice(0, 10) === s;
 }
 export const WHEN = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/;
+// A discovery time the CLI accepts (devdraft.intake.detected_datetime): the pattern above and a date and time that exist.
+// The page used to check the pattern only, so 2026-02-30 10:00 or 25:00 from a YAML form got a draft and a due date.
+export function isWhen(s) {
+  const t = String(s == null ? "" : s).trim();
+  if (!WHEN.test(t)) return false;
+  const [hh, mm, ss = "0"] = t.slice(11).split(":");
+  return isISODate(t.slice(0, 10)) && +hh <= 23 && +mm <= 59 && +ss <= 59;
+}
+// A discovery time as a person types or pastes it, in the form's own format (YYYY-MM-DDTHH:MM[:SS]), or "" when it cannot be
+// read without guessing. Year first with 4 digits, then month and day (- . / between them, spaces allowed as in
+// "2026. 11. 25.", or 8 digits), then the time: 24-hour 14:20 or 1420, or 오전/오후 (AM/PM) with 1–12 o'clock.
+// Only the page's typing uses it: a YAML form must already hold the form's format, as for the CLI.
+export function parseWhen(text) {
+  const t = String(text == null ? "" : text).trim().replace(/\s+/g, " ");
+  const d = t.match(/^(\d{4}) ?([-./]) ?(\d{1,2}) ?\2 ?(\d{1,2})\.?(?=[ T]|$)/) || t.match(/^(\d{4})()(\d{2})(\d{2})(?=[ T]|\d{4}$)/);
+  if (!d) return "";
+  let rest = t.slice(d[0].length).replace(/^[ T]/, "");
+  const half = rest.match(/^(오전|오후|AM|PM|am|pm) ?/);
+  if (half) rest = rest.slice(half[0].length);
+  const tm = rest.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/) || rest.match(/^(\d{2})(\d{2})()$/);
+  if (!tm) return "";
+  let hour = +tm[1];
+  if (half) {
+    if (hour < 1 || hour > 12) return "";
+    hour = hour % 12 + (/^(오후|PM|pm)$/.test(half[1]) ? 12 : 0);
+  }
+  const two = n => String(n).padStart(2, "0");
+  const out = d[1] + "-" + two(+d[3]) + "-" + two(+d[4]) + "T" + two(hour) + ":" + tm[2] + (tm[3] ? ":" + tm[3] : "");
+  return isWhen(out) ? out : "";
+}
+// How the page shows a discovery time: as in the draft (space, not T).
+export function showWhen(s) { return isWhen(s) ? String(s).trim().replace("T", " ") : String(s == null ? "" : s); }
 export function levelLabel(id) { const l = RULES.levels.find(x => x.id === id); return l ? l.label : id; }
 export function blankForm(today) {
   const f = { synthetic: false, flags: {}, parameters: [], today: today || todayISO() };
@@ -415,9 +447,9 @@ export function validate(f, history, takenId) {
   const m = missingRequired(f);
   if (m.fields.length) errs.push({ code: "missing", text: "필수 항목 누락: " + m.fields.map(k => FIELD_LABEL[k] || k).join(", "), targets: m.fields });
   if (m.flags.length) errs.push({ code: "unanswered", text: "예/아니오 미응답: " + m.flags.map(k => FLAG_NAME[k]).join(", "), targets: m.flags.map(k => "flag-" + k) });
-  if (f.detected_at && !WHEN.test(f.detected_at)) errs.push({ code: "when", text: "발견 일시 형식 오류 (예: 2026-11-21 14:20)", targets: ["detected_at"] });
+  if (f.detected_at && !isWhen(f.detected_at)) errs.push({ code: "when", text: "발견 일시 형식 오류 (예: 2026-11-21 14:20)", targets: ["detected_at"] });
   if (!isISODate(f.today)) errs.push({ code: "today", text: "초안 생성일 형식 오류", targets: ["today"] });
-  else if (f.detected_at && WHEN.test(f.detected_at) && f.detected_at.slice(0, 10) > f.today) {
+  else if (f.detected_at && isWhen(f.detected_at) && f.detected_at.trim().slice(0, 10) > f.today) {
     errs.push({ code: "future", text: "발견 일시가 초안 생성일보다 미래임: " + f.detected_at.replace("T", " ") + " > " + f.today, targets: ["detected_at", "today"] });
   }
   if (f.category && !RULES.categories.includes(f.category)) errs.push({ code: "category", text: "유형이 목록에 없음: " + f.category, targets: ["category"] });
@@ -664,8 +696,8 @@ export function buildDocx(m, D) {
 /* ---------- workspace calculations (do not touch the judgement above) ---------- */
 // Report due date: detection date + dueDays. dueDays is a workspace setting, not an SOP rule.
 export function dueDate(f, dueDays) {
-  if (!WHEN.test(f.detected_at || "") || !isISODate(f.detected_at.slice(0, 10)) || !Number.isInteger(dueDays) || dueDays < 0) return null;
-  const d = new Date(f.detected_at.slice(0, 10) + "T00:00:00Z");
+  if (!isWhen(f.detected_at) || !Number.isInteger(dueDays) || dueDays < 0) return null;
+  const d = new Date(f.detected_at.trim().slice(0, 10) + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + dueDays);
   return d.toISOString().slice(0, 10);
 }
