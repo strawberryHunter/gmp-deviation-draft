@@ -606,7 +606,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
   const finePointer = () => matchMedia("(pointer: fine)").matches;
   function openEditor(uid, step, focus) {
     const d = draftOf(uid); if (!d) return;
-    S.edit = { uid, step: step || 0, focus: focus || null, checked: false };
+    S.edit = { uid, step: step || 0, focus: focus || null, checked: false, whenLeft: !!d.form.detected_at.trim() };   // a time already there is judged at once
     S.navOpen = false; render(); scrollTo(0, 0);
     if (focus) { focusField(focus); return; }
     if (step) { scrollToStep(step); return; }
@@ -648,7 +648,14 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     const f = d.form, id = "f-" + k, req = E.RULES.required_fields.includes(k);
     let input;
     const common = { id, onfocus: () => focused(d, k, E.stepOfTarget(k)) };
-    if (opt.type === "select") {
+    if (opt.type === "when") {
+      // A text box, not the browser's date-time box: that one took no typed "2026-11-25 14:20" and no paste, asked for 오전/오후,
+      // and held seven Tab stops. What is typed is kept as the form's format once it can be read; leaving the box shows it that way.
+      input = h("input", Object.assign({ type: "text", placeholder: "예: 2026-11-25 14:20", autocomplete: "off", spellcheck: "false",
+        oninput: e => { f[k] = E.parseWhen(e.target.value) || e.target.value.trim(); edited(d); },
+        onchange: e => { S.edit.whenLeft = true; if (E.isWhen(f[k])) e.target.value = E.showWhen(f[k]); refreshEditor(); } }, common));
+      input.value = E.showWhen(f[k]);
+    } else if (opt.type === "select") {
       input = h("select", Object.assign({ onchange: e => { f[k] = e.target.value; edited(d); } }, common),
         [["", "선택 안 함"]].concat(E.RULES.categories.map(c => [c, E.CAT_LABEL[c]])).map(([val, text]) => { const o = h("option", { value: val, text }); o.selected = f[k] === val; return o; }));
     } else if (opt.type === "textarea") {
@@ -659,14 +666,23 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
       input.value = f[k] || "";
     }
     // The number field says at once when an earlier draft has the same number (the line under it, on every screen size).
-    const msg = k === "id" ? h("p", { class: "fmsg", id: "f-id-msg", hidden: true }) : null;
-    if (msg) input.setAttribute("aria-describedby", "f-id-msg");
+    const msg = k === "id" || k === "detected_at" ? h("p", { class: "fmsg", id: id + "-msg", hidden: true }) : null;
+    if (msg) input.setAttribute("aria-describedby", id + "-msg");
     return h("div", { class: "field" + (opt.wide ? " wide" : "") }, h("label", { for: id }, E.FIELD_LABEL[k], req ? h("span", { class: "req", "aria-hidden": "true", text: "*" }) : null, req ? h("span", { class: "sr", text: "필수" }) : null), input, msg);
   }
-  function showTaken(i) {
-    const msg = $("#f-id-msg"), input = $("#f-id"); if (!msg || !input) return;
-    msg.textContent = i.taken ? "같은 번호의 초안이 이미 있음: " + i.taken : ""; msg.hidden = !i.taken;
-    if (i.taken) input.setAttribute("aria-invalid", "true"); else if (!(S.edit && S.edit.checked && i.errs.some(e => e.targets.includes("id")))) input.removeAttribute("aria-invalid");
+  // Lines under the number and discovery-time boxes: what is wrong there, at once (other fields are marked after an export attempt).
+  function showFieldNotes(i) {
+    const f = i.form, when = f.detected_at.trim();
+    const notes = {
+      id: i.taken ? "같은 번호의 초안이 이미 있음: " + i.taken : "",
+      detected_at: !when || !S.edit.whenLeft ? "" : !E.isWhen(when) ? "날짜·시각으로 읽을 수 없음 · 예: 2026-11-25 14:20 (24시간) 또는 오후 2:20"
+        : when.slice(0, 10) > f.today ? "초안 생성일(" + f.today + ")보다 뒤의 일시 · 확인 필요" : "",
+    };
+    for (const [k, text] of Object.entries(notes)) {
+      const msg = $("#f-" + k + "-msg"), input = $("#f-" + k); if (!msg || !input) continue;
+      msg.textContent = text; msg.hidden = !text;
+      if (text) input.setAttribute("aria-invalid", "true"); else if (!(S.edit.checked && i.errs.some(e => e.targets.includes(k)))) input.removeAttribute("aria-invalid");
+    }
   }
   function stepBody(d, n) {
     const f = d.form, s = E.STEPS[n], i = item(d);
@@ -676,7 +692,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     }
     if (s.id === "s2") return [h("div", { class: "fields" }, field(d, "site", { list: true }), field(d, "area", { list: true }), field(d, "product", { list: true }), field(d, "batch"),
       field(d, "equipment_id", { list: true }), field(d, "process_step", { list: true }))];
-    if (s.id === "s3") return [h("div", { class: "fields" }, field(d, "detected_at", { type: "datetime-local" }), field(d, "detected_by", { list: true }))];
+    if (s.id === "s3") return [h("div", { class: "fields" }, field(d, "detected_at", { type: "when" }), field(d, "detected_by", { list: true }))];
     if (s.id === "s4") return [h("div", { class: "fields" }, field(d, "description", { type: "textarea", wide: true }), field(d, "immediate_actions", { type: "textarea", wide: true }))];
     if (s.id === "s5") {
       const box = h("div", { class: "params", id: "f-parameters", onfocusin: () => focused(d, "parameters", 4) });
@@ -758,7 +774,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
       h("span", { class: "txt", text: "필수 " + i.comp.fieldsDone + "/" + E.RULES.required_fields.length + " · 질문 " + i.comp.flagsDone + "/" + E.RULES.required_flags.length }),
       h("div", { class: "bar", role: "img", "aria-label": "완성도 " + i.comp.done + "/" + i.comp.total }, h("i", { style: "width:" + Math.round(100 * i.comp.done / i.comp.total) + "%" })),
       gradeChip(i, null, true));
-    showTaken(i);
+    showFieldNotes(i);
     renderAside(d);
   }
   function renderEditor() {

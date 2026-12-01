@@ -61,13 +61,16 @@ await job("1 새 초안을 처음부터 써서 Word로 받기", async () => {
   await kb.type("HPLC 시스템 적합성 분해능 기준 미달"); await kb.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.id), "f-synthetic"); await kb.press("Tab");   // the practice checkbox is one Tab stop
   for (const v of ["Plant A", "QC Lab", "SYN-mAb-07 drug substance", "DS-26-0500", "HPLC-07", "Release testing"]) { await kb.type(v); await kb.press("Tab"); }
-  await page.fill("#f-detected_at", "2026-11-25T09:15"); await page.focus("#f-detected_by");
+  await kb.type("2026-11-25 9:15"); await kb.press("Tab");   // typed as written in a log; one Tab stop (the browser's date-time box took seven)
+  assert.equal(await page.evaluate(() => document.activeElement.id), "f-detected_by");
+  assert.equal(await page.inputValue("#f-detected_at"), "2026-11-25 09:15");
   await kb.type("QC 분석원"); await kb.press("Tab");
   await kb.type("시스템 적합성 분해능 1.8 (기준 2.0 이상). 분석 중단."); await kb.press("Tab");
   await kb.type("결과 보류, QA 통보 (09:40)");
   assert.equal(await page.evaluate(() => document.activeElement.id), "f-immediate_actions");
-  // Risk questions with the keyboard only: Tab into each group, Space = 예, ArrowRight = 아니오.
-  await page.focus("#cpp_excursion-true");
+  // Risk questions with the keyboard only: Tab past 측정값 추가 into each group, Space = 예, ArrowRight = 아니오.
+  await kb.press("Tab"); await kb.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "cpp_excursion-true");
   const answers = [false, true, false, false, false, false, false, false];
   for (let n = 0; n < answers.length; n++) { await kb.press(answers[n] ? "Space" : "ArrowRight"); if (n < answers.length - 1) await kb.press("Tab"); }
   assert.equal(await text(page, "#e-prog .txt"), "필수 11/11 · 질문 8/8");
@@ -202,6 +205,27 @@ await job("실제 양식에 합성 이력을 불러와도 가짜 반복 건을 �
   assert.equal(await text(page, "#step-s7 dd:nth-of-type(3)"), "반복 건 5건");
   assert.equal(await page.locator("#step-s7 tbody tr").count(), 5); assert.equal(await page.locator("#step-s7 .alert").count(), 0);
   await ctx.close();
+});
+
+await job("발견 일시: 로그에서 복사한 시각을 붙여넣거나 적힌 대로 입력", async () => {
+  const { page, click, ctx } = await open();
+  await click("#side .new");
+  const today = await page.evaluate(() => window.__desk.E.todayISO());
+  await page.evaluate(() => navigator.clipboard.writeText("2026. 11. 25. 오후 2:20"));   // as Korean Windows and Excel show a time
+  await page.focus("#f-detected_at"); await page.keyboard.press("ControlOrMeta+V"); await page.keyboard.press("Tab");
+  assert.equal(await page.inputValue("#f-detected_at"), "2026-11-25 14:20");
+  assert.equal(await page.evaluate(() => window.__desk.S.drafts[0].form.detected_at), "2026-11-25T14:20");   // the form keeps the CLI's format
+  assert.equal(await page.isVisible("#f-detected_at-msg"), false);
+  await click("#f-detected_at"); await page.fill("#f-detected_at", ""); await page.keyboard.type("2026-02-30 10:00"); await page.keyboard.press("Tab");
+  assert.equal(await text(page, "#f-detected_at-msg"), "날짜·시각으로 읽을 수 없음 · 예: 2026-11-25 14:20 (24시간) 또는 오후 2:20");
+  assert.equal(await page.getAttribute("#f-detected_at", "aria-invalid"), "true");
+  await click("#f-detected_at"); await page.fill("#f-detected_at", ""); await page.keyboard.type("2099-01-01 08:00"); await page.keyboard.press("Tab");
+  assert.equal(await text(page, "#f-detected_at-msg"), "초안 생성일(" + today + ")보다 뒤의 일시 · 확인 필요");
+  await click("#f-detected_at"); await page.fill("#f-detected_at", ""); await page.keyboard.type("20261125 0705"); await page.keyboard.press("Tab");
+  assert.equal(await page.inputValue("#f-detected_at"), "2026-11-25 07:05"); assert.equal(await page.isVisible("#f-detected_at-msg"), false);
+  assert.equal(await page.getAttribute("#f-detected_at", "aria-invalid"), null);
+  await ctx.close();
+  return "붙여넣기 1번 + Tab 1번 (전에는 붙여넣기·직접 입력 모두 빈칸으로 남음)";
 });
 
 await job("5 보고 기한", async () => {

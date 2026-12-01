@@ -507,6 +507,28 @@ test("mailSummary: facts and the proposal; judgement items listed as still to wr
   assert.equal(E.blankForm("2026-01-01").today, "2026-01-01");
 });
 
+/* ---------- discovery time: typed the way people write it, judged as the CLI judges it ---------- */
+test("parseWhen: what people type or paste becomes the form's format; anything that needs a guess is not read", () => {
+  const read = { "2026-11-25 14:20": "2026-11-25T14:20", "2026-11-25T14:20": "2026-11-25T14:20", "2026.11.25 14:20": "2026-11-25T14:20",
+    "2026. 11. 25. 오후 2:20": "2026-11-25T14:20", "2026/11/25 9:05": "2026-11-25T09:05", "20261125 1420": "2026-11-25T14:20", "202611251420": "2026-11-25T14:20",
+    "2026-11-25 오전 12:10": "2026-11-25T00:10", "2026-11-25 오후 12:10": "2026-11-25T12:10", "2026-11-25 PM 2:20": "2026-11-25T14:20",
+    "2026-11-25 14:20:30": "2026-11-25T14:20:30", "  2026-11-25   14:20 ": "2026-11-25T14:20" };
+  for (const [typed, want] of Object.entries(read)) assert.equal(E.parseWhen(typed), want, typed);
+  for (const typed of ["2026-02-30 10:00", "2026-11-25 25:00", "2026-11-25 10:61", "2026-11-25", "11/25/2026 14:20", "26-11-25 14:20",
+    "2026-11-25 오후 14:20", "2026-11-25 오후 0:20", "2026-11/25 14:20", "어제 새벽 3시", "", null]) assert.equal(E.parseWhen(typed), "", String(typed));
+  assert.equal(E.showWhen("2026-11-25T14:20"), "2026-11-25 14:20"); assert.equal(E.showWhen("2026-11-25 14:2"), "2026-11-25 14:2");
+});
+test("discovery time: the page accepts exactly what the CLI accepts (no 2026-02-30, 25:00 or 10:61)", () => {
+  const vals = ["2026-11-20T10:00", "2026-11-20 10:00", "2026-11-20T10:00:59", " 2026-11-20T10:00 ", "2026-02-30T10:00", "2026-02-29T10:00", "2028-02-29T10:00",
+    "2026-11-20T24:00", "2026-11-20T23:59", "2026-11-20T10:60", "2026-11-20T10:00:60", "2026-13-01T10:00", "2026-11-20", "2026/11/20 10:00", "2026-11-20T1:00"];
+  const py = JSON.parse(execFileSync(PY, ["-c", "import json,sys; from devdraft.intake import detected_datetime; " +
+    "print(json.dumps([detected_datetime(v) is not None for v in json.loads(sys.stdin.buffer.read().decode('utf-8'))]))"], { cwd: REPO, input: JSON.stringify(vals), encoding: "utf8" }));
+  assert.deepEqual(vals.map(E.isWhen), py);
+  const f = good(); f.detected_at = "2026-02-30T10:00";
+  assert.deepEqual(E.validate(f, history).map(e => e.code), ["when"]);   // the page used to make this draft, with a due date
+  assert.equal(E.dueDate(f, 30), null);
+});
+
 /* ---------- one draft per number (the CLI refuses the second form of a run rather than overwrite) ---------- */
 test("a number an earlier draft already has holds the later draft, as the CLI refuses the second form of a run", async () => {
   const a = good(), b = good();
