@@ -507,6 +507,21 @@ test("mailSummary: facts and the proposal; judgement items listed as still to wr
   assert.equal(E.blankForm("2026-01-01").today, "2026-01-01");
 });
 
+/* ---------- one draft per number (the CLI refuses the second form of a run rather than overwrite) ---------- */
+test("a number an earlier draft already has holds the later draft, as the CLI refuses the second form of a run", async () => {
+  const a = good(), b = good();
+  assert.equal(E.takenBy(b, [a]), a.id);
+  b.id = " " + a.id.toLowerCase() + " "; assert.equal(E.takenBy(b, [a]), a.id);   // the same draft file on macOS and Windows: the CLI refuses it too
+  b.id = a.id.replace(/-/g, "/"); assert.equal(E.takenBy(b, [a]), "");               // DEV_2026_2301_draft is another file
+  b.id = ""; assert.equal(E.takenBy(b, [a]), ""); assert.equal(E.takenBy(a, []), ""); assert.equal(E.takenBy(a, [Object.assign(good(), { id: " " })]), "");
+  b.id = a.id;
+  assert.deepEqual(E.validate(b, history, E.takenBy(b, [a])).map(e => [e.code, e.text, e.targets]), [["dup-id", "같은 번호의 초안이 이미 있음: " + a.id, ["id"]]]);
+  assert.deepEqual(E.validate(b, history), []);
+  const st = E.stepIssues(b, history, a.id); assert.equal(st[0], 1); assert.equal(st.reduce((n, k) => n + k, 0), 1);   // only step 01 (번호)
+  const x = E.inspect(b, history, 30, "2026-11-24", a.id);
+  assert.equal(x.level, "none"); assert.equal(E.statusOf({}, x.errs), "drafting");
+});
+
 /* ---------- YAML intake forms: read exactly as the CLI reads them ---------- */
 import { TEMPLATE_COMMENTS } from "../src/sample.js";
 const YAML_CASES = JSON.parse(readFileSync(here("./fixtures/yaml_cases.json")));
@@ -560,6 +575,12 @@ import { fileURLToPath } from "node:url";
 const REPO = fileURLToPath(here("../../"));
 const VENV = join(REPO, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const PY = process.env.PYTHON || (existsSync(VENV) ? VENV : process.platform === "win32" ? "python" : "python3");
+test("draft file names: the page and the CLI make the same name from a number", () => {
+  const ids = ["DEV-2026-2301", "DEV/2026/01", "../escaped", "DEV:2026*01", " DEV-1 ", "품질-2026-01", "DEV-2026-9: 9", "", "a.b_c-d", "x\ty"];
+  const py = JSON.parse(execFileSync(PY, ["-c", "import json,sys; from devdraft.cli import draft_file_base; " +
+    "print(json.dumps([draft_file_base(i) for i in json.loads(sys.stdin.buffer.read().decode('utf-8'))]))"], { cwd: REPO, input: JSON.stringify(ids), encoding: "utf8" }));
+  assert.deepEqual(ids.map(E.fileBase), py);
+});
 // Characters a YAML file may not hold raw, or would read as a line break: bell, NEL, line separator, byte order mark.
 const ODD = [0x07, 0x85, 0x2028, 0xfeff].map(c => String.fromCharCode(c)).join(" ");
 const tricky = () => {

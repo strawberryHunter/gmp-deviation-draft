@@ -177,6 +177,7 @@ th { color: var(--muted); font-weight: 400; white-space: nowrap; }
 td.num { white-space: nowrap; }
 td .sub { display: block; color: var(--muted); margin-top: 2px; }
 td .sub.fix { color: var(--crit); }
+.field .fmsg { margin: 0; font-size: 13px; font-weight: 700; color: var(--crit); }
 td b.late { color: var(--crit); } td b.soon { color: var(--major); }
 table.summary td:nth-child(2) { white-space: normal; min-width: 220px; }
 table.summary td.act { text-align: right; }

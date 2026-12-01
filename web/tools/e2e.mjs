@@ -459,7 +459,8 @@ await job("내보내기: 요약표 복사와 CSV, 메일용 요약", async () =>
   await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("표 복사함"));
   const tsv = await page.evaluate(() => navigator.clipboard.readText());
   const rows = tsv.split("\n").slice(0, -1).map(r => r.split("\t"));
-  assert.equal(rows.length, 10); assert.equal(rows[0].length, 8); assert.deepEqual(rows[9].slice(0, 2), ["", ""]);   // the copied table keeps the CLI's eight columns; a blank draft stays blank there assert.equal(rows[0][2], "제안 등급"); assert.equal(rows[1][2], "MAJOR (제안)"); assert.equal(rows[4][7], "필수 항목 누락: 발견자");
+  assert.equal(rows.length, 10); assert.equal(rows[0].length, 8); assert.deepEqual(rows[9].slice(0, 2), ["", ""]);   // the copied table keeps the CLI's eight columns; a blank draft stays blank there
+  assert.equal(rows[0][2], "제안 등급"); assert.equal(rows[1][2], "MAJOR (제안)"); assert.equal(rows[4][7], "필수 항목 누락: 발견자");
   await click('button:has-text("CSV 저장")');
   await page.waitForFunction(() => window.__saved.length === 1);
   assert.ok((await page.evaluate(() => window.__saved[0].filename)).endsWith(".csv"));
@@ -467,6 +468,29 @@ await job("내보내기: 요약표 복사와 CSV, 메일용 요약", async () =>
   await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("메일용 요약"));
   assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes("도구 제안 등급: MAJOR (제안, QA 확정 전)"));
   await ctx.close();
+});
+
+await job("이미 있는 번호를 새 초안에 입력: 뒤의 초안을 막음 (CLI도 같은 번호의 두 번째 양식은 거부)", async () => {
+  const { page, click, ctx } = await open();
+  await click("#loadExamples"); await page.waitForSelector(".card");
+  await click("#side .new");
+  await page.keyboard.type("dev-2026-2201"); await page.keyboard.press("Tab");   // the same draft file as DEV-2026-2201 on macOS and Windows
+  assert.equal(await text(page, "#f-id-msg"), "같은 번호의 초안이 이미 있음: DEV-2026-2201");   // under the field at once, before any export attempt
+  assert.equal(await page.getAttribute("#f-id", "aria-invalid"), "true"); assert.equal(await page.getAttribute("#f-id", "aria-describedby"), "f-id-msg");
+  await click(".ebar .btn.primary");
+  assert.ok((await text(page, ".drawer .scroll")).includes("같은 번호의 초안이 이미 있음: DEV-2026-2201"));
+  await click('.drawer .panel button:has-text("Deviation 번호")');
+  assert.equal(await page.evaluate(() => document.activeElement.id), "f-id");
+  assert.equal(await page.getAttribute("#f-id", "aria-invalid"), "true");
+  await page.keyboard.type("x"); await page.keyboard.press("Backspace");   // still the same number
+  assert.equal(await page.isVisible("#f-id-msg"), true);
+  await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+  await click('#side .nav-item:has-text("내보내기")');
+  const rows = await page.evaluate(() => [...document.querySelectorAll("table.summary tr")].map(r => [...r.cells].map(c => c.innerText.replace(/\s*\n\s*/g, " | "))));
+  assert.deepEqual(rows[1].slice(0, 3), ["DEV-2026-2201", rows[1][1], "MAJOR 제안"]);   // the first draft with that number is untouched
+  assert.ok(rows.at(-1)[1].includes("보완 필요 · 같은 번호의 초안이 이미 있음: DEV-2026-2201"), rows.at(-1)[1]);
+  await ctx.close();
+  return "번호 칸 옆에 바로 표시, 내보내기 막음, 앞 초안은 그대로";
 });
 
 await job("분류 규칙 바꾸기: 공개 SOP 예시(Duke)로 모든 초안을 다시 제안, 받은 초안이 CLI와 같음", async () => {
