@@ -555,7 +555,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
         return h("tr", {},
           h("td", { class: "num key" + (id ? "" : " muted"), text: id || "번호 미입력" }),
           h("td", { "data-label": "제목" }, h("span", { class: title ? "" : "muted", text: title || "제목 없음" }),
-            fix ? h("span", { class: "sub fix", text: "보완 필요 · " + fix }) : why ? h("span", { class: "sub", text: why }) : null),
+            fix ? h("span", { class: "sub fix", text: "보완 필요 · " + fix }) : why ? h("span", { class: "sub", text: E.screenReasons(i.prop).join("; ") }) : null),
           h("td", { "data-label": "제안 등급" }, gradeChip(i), i.prop && !i.errs.length && i.prop.note ? h("span", { class: "sub", text: "반복 기준 미평가" }) : null),
           h("td", { class: "num", "data-label": "반복 건", text: rec === "" ? "" : /^\d+$/.test(rec) ? rec + "건" : rec }),
           h("td", { class: "num", "data-label": "보고 기한" }, due ? h("span", {}, i.status !== "done" && i.dd !== null ? h("b", { class: ddClass(i.dd), text: E.ddayLabel(i.dd) + " · " }) : null, due) : h("span", { class: "muted", text: "기한 미정" }),

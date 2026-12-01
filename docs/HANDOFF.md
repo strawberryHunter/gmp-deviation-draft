@@ -1,7 +1,7 @@
 # HANDOFF — 현재 상태와 다음 할 일
 
 > 작업이 끝날 때마다 갱신합니다 (규칙: [`CLAUDE.md`](../CLAUDE.md)).
-> **마지막 갱신: 2026-11-30** · 기준 브랜치 `main` · 테스트 329개 통과 + 웹 화면 검사(엔진 48 · 실제 입력 20 · 화면) · **CI 통과 시 Claude가 자동 머지** (CI 6개: Ubuntu Python 3.10–3.13, Windows 3.12, web) · 도구 버전 `devdraft 0.5.0`
+> **마지막 갱신: 2026-12-01** · 기준 브랜치 `main` · 테스트 329개 통과 + 웹 화면 검사(엔진 49 · 실제 입력 20 · 화면) · **CI 통과 시 Claude가 자동 머지** (CI 6개: Ubuntu Python 3.10–3.13, Windows 3.12, web) · 도구 버전 `devdraft 0.5.0`
 >
 > **프로젝트 목적: 입사 포트폴리오.** 실제 회사 도입이 아니므로 회사 SOP·사내 적격성 평가는 범위 밖입니다. 우선순위는 "검토자가 처음 1분에 보고 이해하는가"입니다.
 
@@ -93,6 +93,7 @@
 | [#45](https://github.com/strawberryHunter/gmp-deviation-draft/pull/45) | Python 3.10 미만이면 CLI와 pytest가 첫 줄에서 한 줄 안내 후 멈춤 (macOS 기본 python3 3.9.6에서 새로 받아 실행해 보고 찾음) |
 | [#46](https://github.com/strawberryHunter/gmp-deviation-draft/pull/46) | 브라우저 화면: 빈 칸의 입력 예를 "예: QC 분석원"처럼 "예: "로 시작 (자동완성 ▼가 붙은 빈 발견자 칸이 이미 고른 값처럼 보였음), 화면 점검에 같은 규칙 추가, 게시본 V24 |
 | [#47](https://github.com/strawberryHunter/gmp-deviation-draft/pull/47) | HANDOFF·DECISIONS 갱신 (#46) |
+| [#48](https://github.com/strawberryHunter/gmp-deviation-draft/pull/48) | 브라우저 화면의 내보내기 요약표: 반복성 조회를 못 한 행에서 같은 줄의 "조회 안 함"·"반복 기준 미평가"와 겹치는 긴 문장을 근거 칸에서 뺌 (초안·복사·CSV는 CLI 문장 그대로), 게시본 V25 |
 
 ## 3. 사용자가 해야 할 일 — Claude가 대신할 수 없는 것
 
