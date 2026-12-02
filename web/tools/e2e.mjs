@@ -180,6 +180,55 @@ await job("4 같은 설비의 과거 건 찾기", async () => {
   return "클릭 1번 (숫자), 이력 파일은 한 번만 선택";
 });
 
+await job("반복성: 설비를 이력과 다르게 적으면(chr-03) 세지 않은 이력 건과 이력의 표기를 보여 주고, 버튼 하나로 이력 표기로 바꿈", async () => {
+  const { page, click, clicks, ctx } = await open();
+  await click("#loadExamples"); await page.waitForSelector(".card");
+  await click('.card:has-text("DEV-2026-2201") .open');
+  await click('label:has(#cpp_excursion-false)'); await click('label:has(#other_batches_possibly_affected-false)');   // the 5 repeats are now the only MAJOR reason
+  const chip = () => text(page, "#e-aside .acard:nth-child(2) .chip"), result = () => text(page, "#step-s7 dd:nth-of-type(3)");
+  assert.equal(await chip(), "MAJOR (제안)");
+  assert.equal(await result(), "반복 건 5건");
+  // Typed as people type it: lower case. Before, the page said "같은 건 없음" and proposed MINOR without a word.
+  await page.fill("#f-equipment_id", ""); await page.focus("#f-equipment_id"); await page.keyboard.type("chr-03");
+  assert.equal(await result(), "표기까지 같은 건 없음");
+  const box = await text(page, "#f-near");
+  assert.ok(box.includes("표기만 다른 이력 5건은 반복 건으로 세지 않았습니다") && box.includes("양식 값(설비 'chr-03')"), box);
+  assert.deepEqual(await page.locator("#f-near tbody td:nth-child(3)").allInnerTexts(), Array(5).fill("'CHR-03'"));
+  assert.equal(await chip(), "MINOR (제안)", "the count stays exact");
+  const aside = await text(page, "#e-aside .acard:nth-child(2)");
+  assert.ok(aside.includes("같은 설비이면 반복 건 5건"), aside);
+  await click('.ebar button:has-text("미리보기")'); await page.waitForSelector(".doc");
+  const doc = await text(page, ".doc");
+  assert.ok(doc.includes("표기만 다른 이력 5건은 반복 건으로 세지 않았습니다") && doc.includes("반복 기준 확인 필요"), "draft");
+  assert.ok(!doc.includes("동일 사업장·설비·유형 건 없음"), "the draft must not say there is none");
+  await page.keyboard.press("Escape");
+  // The recurrence list says it too.
+  await click('#step-s7 button:has-text("이력 관리")');
+  const row = await text(page, 'tr:has-text("DEV-2026-2201")');
+  assert.ok(row.includes("표기만 다른 5건 · 세지 않음"), row);
+  await click('tr:has-text("DEV-2026-2201")');
+  // One click writes the history's spelling; the user decides it is the same unit.
+  const before = clicks();
+  await click('#f-near button:has-text("설비를 \'CHR-03\'(으)로 바꾸기")');
+  assert.equal(clicks() - before, 1);
+  assert.equal(await page.inputValue("#f-equipment_id"), "CHR-03");
+  assert.equal(await result(), "반복 건 5건");
+  assert.equal(await page.locator("#f-near").count(), 0);
+  assert.equal(await chip(), "MAJOR (제안)");
+  assert.ok((await text(page, "#toast")).includes("설비를 이력 표기 CHR-03(으)로 바꿈"));
+  // Another unit stays another unit: no box, nothing offered.
+  await page.fill("#f-equipment_id", "CHR-04");
+  assert.equal(await result(), "같은 건 없음");
+  assert.equal(await page.locator("#f-near").count(), 0);
+  // The site too, with a double space typed by accident.
+  await page.fill("#f-equipment_id", "CHR-03"); await page.fill("#f-site", "Plant  A");
+  assert.ok((await text(page, "#f-near")).includes("양식 값(사업장 'Plant  A')"), "two spaces stay visible: " + await text(page, "#f-near"));
+  await click('#f-near button:has-text("사업장을 \'Plant A\'(으)로 바꾸기")');
+  assert.equal(await result(), "반복 건 5건");
+  await ctx.close();
+  return "다르게 적은 값은 세지 않고 표시 · 이력 표기로 바꾸기 클릭 1번";
+});
+
 await job("실제 양식에 합성 이력을 불러와도 가짜 반복 건을 붙이지 않음", async () => {
   // The CLI refuses this pair. The screen refused it too, but still listed the five made-up matches under the warning.
   const { page, click, ctx } = await open();

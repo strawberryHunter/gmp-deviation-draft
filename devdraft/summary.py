@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .mdtext import inline
+from .classify import has_recurrence_trigger
 from .rules import level_label
 
 
@@ -25,6 +26,8 @@ class FormResult:
     recurrence_count: int = 0
     recurrence_checked: bool = True
     recurrence_evaluated: bool = True  # False: rules have a recurrence criterion that was not checked
+    recurrence_near: int = 0  # rows left out only because site/equipment is spelled differently
+    near_keys: str = ""  # which of them, e.g. "설비"
     unused_yes: list[str] = field(default_factory=list)  # "yes" answers no criterion uses
     draft: str = ""
     error: str = ""
@@ -35,6 +38,8 @@ class FormResult:
 # quotes inside an f-string needs Python 3.12+ and this project supports 3.10.
 def grade_text(r: FormResult, rules: dict | None) -> str:
     caveat = "" if r.recurrence_evaluated else ", 반복 기준 미평가"
+    if r.recurrence_near and rules and has_recurrence_trigger(rules):
+        caveat = ", 반복 기준 확인 필요"
     return f"{level_label(rules, r.proposed)} (제안{caveat})"
 
 
@@ -44,7 +49,9 @@ def reason_lines(r: FormResult) -> list[str]:
 
 
 def recurrence_text(r: FormResult):
-    return r.recurrence_count if r.recurrence_checked else "조회 안 함"
+    if not r.recurrence_checked:
+        return "조회 안 함"
+    return f"{r.recurrence_count} (+표기만 다른 {r.recurrence_near})" if r.recurrence_near else r.recurrence_count
 
 
 def _cell(text: str) -> str:

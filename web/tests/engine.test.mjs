@@ -135,7 +135,7 @@ test("a real form never gets matches from a synthetic history", () => {
   assert.equal(E.lookup(f, history).rec.length, 5, "the practice form does get them");
   f.synthetic = false;
   assert.equal(E.historyBlocked(f, history), true);
-  assert.deepEqual(E.lookup(f, history), { checked: false, rec: [], why: "합성 이력" });
+  assert.deepEqual(E.lookup(f, history), { checked: false, rec: [], near: [], why: "합성 이력" });
   const p = E.proposal(f, history);
   assert.deepEqual([p.checked, p.rec.length], [false, 0]);
   assert.ok(p.reasons.some(r => r.startsWith("반복성 조회를 하지 않음(합성 이력)")), p.reasons.join(" / "));
@@ -775,4 +775,50 @@ test("screen summary row leaves out the recurrence sentence its own columns alre
   const checked = E.classify(good(), [], true, history);
   assert.equal(E.screenReasons(checked), checked.reasons);             // nothing changes when recurrence was checked
   assert.deepEqual(E.screenReasons(null), []);
+});
+
+/* ---------- recurrence: the same site or equipment spelled differently ---------- */
+test("spellingKey: the same key as the CLI's spelling_key for every value tried", () => {
+  const vals = ["CHR-03", "chr-03", "CHR03", "CHR-3", "CHR 03", "CHR–03", "ＣＨＲ－０３", "CHR_03", "CHR - 03", "CHR‑03", "CHR−03",
+    "CHR-1-03", "CHR-10-3", "CHR.03", "CHR/03", "LOT-100", "0", "007", "A-0", "울산 1공장", "울산　１공장", "울산",
+    "Straße", "İstanbul", "Ⅻ", "ﬁlter", "①", "٣", "x­y", "x​y", "x﻿y", "x\u0085y", "x\u001cy", "", " "];
+  const py = JSON.parse(execFileSync(PY, ["-c", "import json,sys; from devdraft.classify import spelling_key; " +
+    "print(json.dumps([spelling_key(v) for v in json.loads(sys.stdin.buffer.read().decode('utf-8'))]))"], { cwd: REPO, input: JSON.stringify(vals), encoding: "utf8" }));
+  assert.deepEqual(vals.map(E.spellingKey), py);
+  assert.equal(new Set(vals.slice(0, 11).map(E.spellingKey)).size, 1, "the 11 spellings of CHR-03 share one key");
+  assert.notEqual(E.spellingKey("CHR-1-03"), E.spellingKey("CHR-10-3"));
+});
+test("history spelled differently: the page lists the same rows and says the same as the CLI, and never counts them", async () => {
+  const base = clone(FORMS.find(f => f.file === "DEV-2026-2201.yaml").form);
+  base.flags.cpp_excursion = false; base.flags.other_batches_possibly_affected = false;   // the 5 repeats are then the only MAJOR reason
+  const cases = [["equipment_id", "chr-03"], ["equipment_id", "CHR-3"], ["equipment_id", "ＣＨＲ－０３"], ["site", "Plant  A"], ["site", "plant a"],
+    ["equipment_id", "CHR-03"], ["equipment_id", "CHR-04"]];
+  const forms = cases.map(([k, v], n) => Object.assign(clone(base), { id: "DEV-2026-93" + String(n).padStart(2, "0"), [k]: v }));
+  const dir = mkdtempSync(join(tmpdir(), "dd-near-")), out = join(dir, "out");
+  forms.forEach(f => writeFileSync(join(dir, E.formFileName(f.id)), E.toFormYAML(f)));
+  const stdout = execFileSync(PY, ["-m", "devdraft.cli", ...forms.map(f => join(dir, E.formFileName(f.id))), "--today", base.today, "--out", out, "--summary"],
+    { cwd: REPO, encoding: "utf8", env: Object.assign({}, process.env, { PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" }) });
+  const summary = readFileSync(join(out, "_summary_" + base.today + ".md"), "utf8");
+  const part = (md, from, to) => md.slice(md.indexOf(from), md.indexOf(to));
+  for (const [n, f] of forms.entries()) {
+    const cli = readFileSync(join(out, f.id + "_draft.md"), "utf8"), page = E.toMarkdown(await E.buildModel(f, history));
+    const lines = s => s.replace(/\n{2,}/g, "\n");   // the page puts a blank line after "근거:" (known, harmless in Markdown)
+    assert.equal(lines(part(page, "## 3. 분류 (제안)", "분류 기준 출처")), lines(part(cli, "## 3. 분류 (제안)", "분류 기준 출처")), f.id + " " + cases[n]);
+    assert.equal(part(page, "## 4. 반복성 검토", "## 5."), part(cli, "## 4. 반복성 검토", "## 5."), f.id + " " + cases[n]);
+    const item = Object.assign(E.inspect(f, history, 30, base.today), { form: f }), row = E.summaryRows([item])[0];
+    const line = summary.split("\n").find(l => l.startsWith("| " + f.id + " |")).split(" | ");
+    assert.deepEqual([row[2], row[4]], [line[2], line[4]], f.id + " summary grade and repeats");
+    const near = n < 5;
+    assert.equal(item.look.rec.length, n === 5 ? 5 : 0, "counted only when spelled as in the history");
+    assert.equal(item.look.near.length, near ? 5 : 0);
+    if (near) {
+      assert.ok(page.includes("**표기만 다른 이력 5건은 반복 건으로 세지 않았습니다**"), f.id);
+      assert.ok(!page.includes("동일 사업장·설비·유형 건 없음"), f.id);
+      assert.equal(item.prop.level, "minor");
+      assert.ok(E.mailSummary(item, 30).includes("반복 건 (최근 365일): 0건 (표기만 다른 5건은 세지 않음)"));
+      assert.ok(E.mailSummary(item, 30).includes("(제안, QA 확정 전) · 반복 기준 확인 필요"));
+      assert.deepEqual(E.screenReasons(item.prop), item.prop.reasons, "the on-screen summary keeps the sentence");
+    }
+  }
+  assert.equal(stdout.split("\n").filter(l => l.includes("! 이력에") && l.includes("표기만 다른 건 5건")).length, 5, stdout);
 });

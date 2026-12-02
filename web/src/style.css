@@ -184,6 +184,8 @@ table.summary td.act { text-align: right; }
 tr.click { cursor: pointer; } tr.click:hover td { background: var(--bg); }
 .alert { border: 1px solid var(--crit); border-radius: var(--r-ctl); padding: 10px 12px; color: var(--crit); background: var(--crit-tint); display: grid; gap: 2px; }
 .alert .next { color: var(--ink); }
+.heads-up { border: 1px solid var(--line-strong); border-radius: var(--r-ctl); padding: 10px 12px; background: var(--card); display: grid; gap: 6px; }
+.heads-up .val { white-space: pre; }   /* as typed: two spaces stay two, and 'CHR-03' never breaks */
 .guide { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .guide ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 kbd { font-family: var(--mono); font-size: 13px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 6px; background: var(--bg); }
@@ -356,5 +358,15 @@ html:has(.editor:not([hidden])) { scroll-padding: calc(78px + env(safe-area-inse
   table.stack td:empty { display: none; }
   table.stack td.key { font-size: 15px; font-weight: 700; }
   table.stack td.act { text-align: left; padding-top: 8px; }
+}
+/* The same, for a table that sits in a narrower box (the list of history rows spelled differently, in the editor). */
+@container (max-width: 480px) {
+  table.stack-sm, table.stack-sm tbody, table.stack-sm tr, table.stack-sm td { display: block; }
+  table.stack-sm thead { display: none; }
+  table.stack-sm tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  table.stack-sm td { border: 0; padding: 2px 0; }
+  table.stack-sm td[data-label] { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 12px; }
+  table.stack-sm td[data-label]::before { content: attr(data-label); color: var(--muted); }
+  table.stack-sm td.key { font-weight: 700; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

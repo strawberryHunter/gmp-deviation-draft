@@ -6,6 +6,8 @@ reviewer confirms or overrides it, and the draft records both.
 from __future__ import annotations
 
 import csv
+import re
+import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -87,6 +89,68 @@ def find_recurrence(dev: Deviation, history: list[dict], rules: dict, today: dat
         if all((row.get(k) or "").strip() and row[k].strip() == (dev.get(k) or "").strip() for k in keys):
             hits.append(row)
     return sorted(hits, key=lambda r: r["opened"], reverse=True)
+
+
+# What spelling_key ignores, spelled out so web/src/engine.js uses the very same set (Python's \s and JavaScript's \s differ).
+_SPELLING_GAPS = re.compile("[\t\n\v\f\r    -     　﻿"
+                            "\x1c-\x1f\x85_\\-‐-―−]+")
+_LEADING_ZEROS = re.compile(r"(^|[^0-9])0+(?=[0-9])")
+SPELLING_GAPS_TEXT = "대소문자·전각·띄어쓰기·하이픈·숫자 앞 0"
+
+
+def spelling_key(value: object) -> str:
+    """A value with case, full-width forms, spaces, hyphens/dashes/underscores
+    and leading zeros of numbers taken out: 'CHR-03', 'chr 3' and 'ＣＨＲ－０３'
+    give the same key. Used ONLY to point at history rows that may be the
+    same site or equipment written differently; such rows are never counted."""
+    s = unicodedata.normalize("NFKC", str(value)).lower()
+    return _SPELLING_GAPS.sub("", _LEADING_ZEROS.sub(r"\1", s))
+
+
+def near_recurrence(dev: Deviation, history: list[dict], rules: dict, today: date | None = None) -> list[dict]:
+    """History rows in the window that find_recurrence did NOT count because a
+    match_on value is written differently, though only in what spelling_key
+    ignores. Exact matching stays the rule (two spellings may be two pieces of
+    equipment); these rows are shown to the reviewer so that "no recurrence"
+    is not stated while the history holds 'CHR-03' and the form says 'chr-03'."""
+    if unmatched_keys(dev, rules):
+        return []
+    today = today or date.today()
+    cfg = rules["recurrence"]
+    cutoff = today - timedelta(days=cfg["window_days"])
+    keys = cfg["match_on"]
+    mine = [str(dev.get(k) or "").strip() for k in keys]
+    loose = [spelling_key(v) for v in mine]
+    hits = []
+    for row in history:
+        opened = date.fromisoformat(row["opened"].strip())
+        if opened < cutoff or opened > today or (row.get("dev_id") or "").strip() == dev.id:
+            continue
+        theirs = [(row.get(k) or "").strip() for k in keys]
+        if all(theirs) and theirs != mine and [spelling_key(v) for v in theirs] == loose:
+            hits.append(row)
+    return sorted(hits, key=lambda r: r["opened"], reverse=True)
+
+
+def near_keys(dev: Deviation, near: list[dict], rules: dict) -> list[str]:
+    """The match_on keys whose history spelling differs from the form in `near`."""
+    return [k for k in rules["recurrence"]["match_on"]
+            if any((r.get(k) or "").strip() != str(dev.get(k) or "").strip() for r in near)]
+
+
+def qualify_for_near_recurrence(dev: Deviation, rules: dict, level: str, reasons: list[str],
+                                near: list[dict], counted: int) -> list[str]:
+    """If rows were left out only for spelling, say so in the proposal's reasons
+    (the count stays as written; the reviewer decides whether they are the same)."""
+    if not near or not has_recurrence_trigger(rules):
+        return reasons
+    labels = "·".join(MATCH_LABEL.get(k, k) for k in near_keys(dev, near, rules))
+    note = (f"반복 건 확인 필요 — 이력에서 {labels} 표기만 다른 건 {len(near)}건은 세지 않았습니다 "
+            f"(같은 {labels}이면 반복 건 {counted + len(near)}건). 검토자 확인 필요")
+    if level == rules["default_level"]:
+        # As with an unchecked lookup, the rules' default wording may assert "no recurrence".
+        return [note, "그 밖의 분류 기준에는 해당 없음 (보고자 입력 기준) — 검토자 확인 필요"]
+    return [*reasons, note]
 
 
 def matched_triggers(dev: Deviation, rules: dict, recurrence_count: int = 0) -> list[tuple[str, str]]:

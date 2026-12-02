@@ -9,9 +9,9 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .classify import (find_recurrence, investigation_plan, lower_triggers, propose_class,
-                       has_recurrence_trigger, qualify_for_unchecked_recurrence, unmatched_keys,
-                       unused_yes_answers)
+from .classify import (MATCH_LABEL, find_recurrence, investigation_plan, lower_triggers, propose_class,
+                       has_recurrence_trigger, near_keys, near_recurrence, qualify_for_near_recurrence,
+                       qualify_for_unchecked_recurrence, unmatched_keys, unused_yes_answers)
 from .draft import FLAG_LABELS, render_markdown
 from . import __version__
 from .history import HistoryError, check_history, is_synthetic, load_checked_history, render_report
@@ -111,14 +111,17 @@ def draft_one(form: Path, rules: dict, history: list[dict], out_dir: Path,
                               f"(대소문자·기호만 다름) — 덮어쓰지 않습니다. 번호를 확인하십시오.")
         seen_ids[base.lower()] = dev.id
     rec = find_recurrence(dev, history, rules, today)
+    near = near_recurrence(dev, history, rules, today)
     level, reasons = propose_class(dev, rules, len(rec))
     reasons = qualify_for_unchecked_recurrence(dev, rules, level, reasons)
+    reasons = qualify_for_near_recurrence(dev, rules, level, reasons, near, len(rec))
     plan = investigation_plan(dev, rules)
     md = render_markdown(dev, level, reasons, rec, plan,
                          generated_on=(today or date.today()).isoformat(),
                          rules=rules, also=lower_triggers(dev, rules, len(rec)),
                          self_in_history=any((h.get("dev_id") or "").strip() == dev.id for h in history),
-                         sources={**(sources or {}), "form": form.name, "form_sha": _sha256(form)} if sources else None)
+                         sources={**(sources or {}), "form": form.name, "form_sha": _sha256(form)} if sources else None,
+                         near=near)
     out_dir.mkdir(parents=True, exist_ok=True)
     md_path = out_dir / f"{base}.md"
     md_path.write_text(md, encoding="utf-8")
@@ -129,6 +132,8 @@ def draft_one(form: Path, rules: dict, history: list[dict], out_dir: Path,
                       proposed=level, reasons=reasons, recurrence_count=len(rec),
                       recurrence_checked=not unmatched_keys(dev, rules),
                       recurrence_evaluated=not (unmatched_keys(dev, rules) and has_recurrence_trigger(rules)),
+                      recurrence_near=len(near),
+                      near_keys="·".join(MATCH_LABEL.get(k, k) for k in near_keys(dev, near, rules)),
                       unused_yes=[dict(FLAG_LABELS).get(f, f) for f in unused_yes_answers(dev, rules)],
                       draft=str(md_path), synthetic=dev.synthetic)
 
@@ -163,6 +168,9 @@ def run_batch(forms: list[Path], rules_path: Path, history_path: Path, out_dir: 
             r = draft_one(f, rules, history, out_dir, today, want_docx, seen, src)
             made = shown(r.draft) + (f", {shown(Path(r.draft).with_suffix('.docx'))}" if want_docx else "")
             print(f"OK  {f.name} -> {made}")
+            if r.recurrence_near:
+                print(f"    ! 이력에 {r.near_keys} 표기만 다른 건 {r.recurrence_near}건 — 반복 건으로 세지 않음. "
+                      f"초안 4절에서 같은 {r.near_keys}인지 확인")
         except IntakeError as e:
             r = FormResult(file=f.name, ok=False, error=str(e))
             print(f"ERR {f.name}: {e}")
