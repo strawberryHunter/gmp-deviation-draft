@@ -550,7 +550,7 @@ def test_cli_exits_on_bad_rules(tmp_path):
 import ast  # noqa: E402
 
 ALLOWED_IMPORTS = {"__future__", "argparse", "ast", "csv", "dataclasses", "datetime",
-                   "glob", "hashlib", "io", "pathlib", "re", "sys", "types", "yaml", "docx", "openpyxl"}
+                   "glob", "hashlib", "io", "pathlib", "re", "sys", "types", "unicodedata", "yaml", "docx", "openpyxl"}
 
 
 def test_package_imports_nothing_that_can_reach_a_network_or_llm():
@@ -2328,3 +2328,87 @@ def test_pytest_stops_on_old_python(monkeypatch):
     with pytest.raises(pytest.exit.Exception) as e:
         conftest.pytest_configure(None)
     assert "3.10 이상" in str(e.value) and e.value.returncode == 2
+
+
+# ---------- recurrence: the same site or equipment spelled differently ----------
+
+def _only_recurrence(text: str) -> str:
+    # Sample 2201 without its two MAJOR answers: the 5 repeats of CHR-03 are then its only MAJOR reason.
+    return text.replace("cpp_excursion: true", "cpp_excursion: false").replace(
+        "other_batches_possibly_affected: true", "other_batches_possibly_affected: false")
+
+
+def _spelled(tmp_path, key: str, value: str) -> Path:
+    text = _only_recurrence((INTAKE / "DEV-2026-2201.yaml").read_text(encoding="utf-8"))
+    p = tmp_path / "f.yaml"
+    p.write_text(re.sub(rf"(?m)^{key}:.*$", f'{key}: "{value}"', text), encoding="utf-8")
+    return p
+
+
+SPELLED_LIKE_CHR03 = [("equipment_id", "chr-03"), ("equipment_id", "CHR03"), ("equipment_id", "CHR-3"),
+                      ("equipment_id", "CHR 03"), ("equipment_id", "CHR–03"), ("equipment_id", "ＣＨＲ－０３"),
+                      ("equipment_id", "CHR -03"), ("site", "plant A"), ("site", "Plant  A"), ("site", "PlantA"),
+                      ("site", "Plant-A"), ("site", "PLANT A")]
+
+
+@pytest.mark.parametrize("key,value", SPELLED_LIKE_CHR03)
+def test_history_spelled_differently_is_not_reported_as_no_recurrence(tmp_path, capsys, key, value):
+    # The history has 5 deviations of Plant A / CHR-03 / process_parameter in the window. Typing 'chr-03' or 'Plant  A'
+    # in the form made the draft say "동일 사업장·설비·유형 건 없음" and the proposal fall from MAJOR to MINOR, silently.
+    results, summary = _batch(tmp_path, [_spelled(tmp_path, key, value)], want_xlsx=True)
+    r = results[0]
+    assert r.ok and r.proposed == "minor" and r.recurrence_count == 0, "the count stays exact: two spellings may be two units"
+    md = (tmp_path / "DEV-2026-2201_draft.md").read_text(encoding="utf-8")
+    label = {"equipment_id": "설비", "site": "사업장"}[key]
+    assert "동일 사업장·설비·유형 건 없음" not in md
+    assert "최근 365일 내 표기까지 같은 사업장·설비·유형 건 없음." in md
+    assert "**제안 등급: MINOR** (반복 기준 확인 필요 — 이력에 표기만 다른 건 5건)" in md
+    assert (f"- 반복 건 확인 필요 — 이력에서 {label} 표기만 다른 건 5건은 세지 않았습니다 "
+            f"(같은 {label}이면 반복 건 5건). 검토자 확인 필요") in md
+    assert "**표기만 다른 이력 5건은 반복 건으로 세지 않았습니다**" in md
+    assert f"| 번호 | 개설일 | {label} | 등급 |" in md
+    assert re.findall(r"(?m)^\| (DEV-2026-\d{4}) \| 2026-", md) == [
+        "DEV-2026-1100", "DEV-2026-1003", "DEV-2026-1101", "DEV-2026-1025", "DEV-2026-1102"]
+    assert f"- ☐ **작성 필요** 같은 {label}인지 확인" in md
+    out = capsys.readouterr().out
+    assert f"! 이력에 {label} 표기만 다른 건 5건 — 반복 건으로 세지 않음" in out
+    s = summary.read_text(encoding="utf-8")
+    assert "MINOR (제안, 반복 기준 확인 필요)" in s and "| 0 (+표기만 다른 5) |" in s
+
+
+def test_exact_spelling_and_other_equipment_get_no_spelling_note(tmp_path, capsys):
+    import re
+    for value, count in [("CHR-03", 5), ("CHR-04", 0), ("CHR-030", 0), ("CHR-0.3", 0)]:
+        out = tmp_path / value
+        results, _ = _batch(out, [_spelled(tmp_path, "equipment_id", value)])
+        md = (out / "DEV-2026-2201_draft.md").read_text(encoding="utf-8")
+        assert results[0].recurrence_count == count and results[0].recurrence_near == 0, value
+        assert "표기만 다른" not in md and "표기만 다른" not in capsys.readouterr().out, value
+        assert ("유사 건 5건" in md) == (count == 5), value
+        assert bool(re.search(r"동일 사업장·설비·유형 건 (없음|5건)", md)), value
+
+
+def test_spelling_key_ignores_only_case_width_spaces_dashes_and_leading_zeros():
+    from devdraft.classify import spelling_key
+    same = ["CHR-03", "chr-03", "CHR03", "CHR-3", "CHR 03", "CHR–03", "ＣＨＲ－０３", "CHR_03", "CHR - 03", " chr  03 "]
+    assert {spelling_key(v) for v in same} == {"chr3"}
+    for other in ["CHR-04", "CHR-30", "CHR-030", "CHR.03", "CHR/03", "CHR-1-03", "CHR-10-3", "CHR-03A"]:
+        assert spelling_key(other) != "chr3", other
+    assert spelling_key("CHR-1-03") != spelling_key("CHR-10-3"), "zeros are dropped per number, before the dashes go"
+    assert spelling_key("울산 1공장") == spelling_key("울산1공장") == spelling_key("울산　１공장")
+    assert spelling_key("LOT-100") == "lot100" and spelling_key("0") == "0" and spelling_key("A-0") == "a0"
+
+
+def test_near_rows_need_every_key_and_the_window():
+    from devdraft.classify import near_recurrence
+    import dataclasses
+    from devdraft.intake import load
+    rules = load_rules(ROOT / "config/rules.yaml")
+    hist = [{"dev_id": "H-1", "opened": "2026-10-01", "site": "Plant A", "equipment_id": "CHR-03", "category": "process_parameter"},
+            {"dev_id": "H-2", "opened": "2025-10-01", "site": "Plant A", "equipment_id": "CHR-03", "category": "process_parameter"},
+            {"dev_id": "H-3", "opened": "2026-10-02", "site": "Plant B", "equipment_id": "CHR-03", "category": "process_parameter"},
+            {"dev_id": "H-4", "opened": "2026-10-03", "site": "Plant A", "equipment_id": "CHR-03", "category": "material"},
+            {"dev_id": "X-1", "opened": "2026-10-04", "site": "Plant A", "equipment_id": "CHR-03", "category": "process_parameter"}]
+    dev = dataclasses.replace(load(INTAKE / "DEV-2026-2201.yaml", rules), id="X-1", site="plant a", equipment_id="chr-3")
+    got = near_recurrence(dev, hist, rules, TODAY)
+    assert [r["dev_id"] for r in got] == ["H-1"], "outside the window, other site, other category and the deviation itself are left out"

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from .intake import Deviation
 from .mdtext import block, inline
-from .classify import unused_yes_answers
+from .classify import SPELLING_GAPS_TEXT, near_keys, unused_yes_answers
 from .rules import level_label
 
 TBD = "☐ **작성 필요**"
@@ -84,7 +84,8 @@ def render_markdown(dev: Deviation, proposed: str, reasons: list[str],
                     generated_on: str | None = None, *, rules: dict | None = None,
                     also: list[tuple[str, str]] | None = None,
                     self_in_history: bool = False,
-                    sources: dict | None = None) -> str:
+                    sources: dict | None = None,
+                    near: list[dict] | None = None) -> str:
     generated_on = generated_on or date.today().isoformat()
     rec_cfg = (rules or {}).get("recurrence") or {"window_days": 365, "match_on": ["equipment_id", "category"]}
     window = f"최근 {rec_cfg['window_days']}일"
@@ -94,6 +95,8 @@ def render_markdown(dev: Deviation, proposed: str, reasons: list[str],
     rec_trigger = any(t.get("field") == "recurrence_count"
                       for ts in ((rules or {}).get("classes") or {}).values() for t in ts or [])
     grade_note = " (반복 기준 미평가 — 반복성 조회를 하지 않음)" if missing and rec_trigger else ""
+    if near and rec_trigger:
+        grade_note = f" (반복 기준 확인 필요 — 이력에 표기만 다른 건 {len(near)}건)"
     if missing:
         labels = "·".join(_MATCH_LABEL.get(k, k) for k in missing)
         rec_block = (
@@ -113,6 +116,22 @@ def render_markdown(dev: Deviation, proposed: str, reasons: list[str],
             [f"{window} 내 동일 {match} 건 {len(recurrence)}건 (목록만 표시, 원인 연관성은 판단하지 않음):", "",
              "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
             + ["| " + " | ".join(inline(r.get(c, "")) for c in cols) + " |" for r in recurrence]
+        )
+    if near:
+        # Rows left out only for spelling: listed, never counted. Without this the draft said "건 없음" while the
+        # history held the same equipment as 'CHR-03' and the form said 'chr-03'.
+        diff = near_keys(dev, near, rules)
+        labels = "·".join(_MATCH_LABEL.get(k, k) for k in diff)
+        mine = ", ".join(f"{_MATCH_LABEL.get(k, k)} {inline(str(dev.get(k) or '').strip())}" for k in diff)
+        if not recurrence:
+            rec_block = f"{window} 내 표기까지 같은 {match} 건 없음."
+        cols, head = ["dev_id", "opened", *diff, "final_class"], ["번호", "개설일", *(_MATCH_LABEL.get(k, k) for k in diff), "등급"]
+        rec_block += "\n\n" + "\n".join(
+            [f"**표기만 다른 이력 {len(near)}건은 반복 건으로 세지 않았습니다** — 양식 값({mine})과 "
+             f"{SPELLING_GAPS_TEXT}만 다릅니다:", "",
+             "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+            + ["| " + " | ".join(inline(r.get(c, "")) for c in cols) + " |" for r in near]
+            + ["", f"- {TBD} 같은 {labels}인지 확인 — 같다면 양식 값을 이력 표기대로 고쳐 초안을 다시 만들 것"]
         )
     if self_in_history:
         rec_block += f"\n\n※ 이력 파일에 이번 deviation({inline(dev.id)}) 자체가 있어 반복 건에서 제외했습니다."

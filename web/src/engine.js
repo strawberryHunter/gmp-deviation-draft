@@ -483,6 +483,28 @@ export function findRecurrence(f, history) {
     RULES.recurrence.match_on.every(k => (r[k] || "").trim() && r[k].trim() === String(f[k] || "").trim()))
     .sort((a, b) => a.opened < b.opened ? 1 : -1);
 }
+// Same as devdraft.classify.spelling_key: case, full-width forms, spaces, hyphens/dashes/underscores and the leading
+// zeros of numbers taken out. Only to point at history rows that may be the same site or equipment written differently.
+const SPELLING_GAPS = /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff\x1c-\x1f\x85_\-\u2010-\u2015\u2212]+/g;
+export const SPELLING_GAPS_TEXT = "대소문자·전각·띄어쓰기·하이픈·숫자 앞 0";
+export function spellingKey(v) { return String(v).normalize("NFKC").toLowerCase().replace(/(^|[^0-9])0+(?=[0-9])/g, "$1").replace(SPELLING_GAPS, ""); }
+// Rows in the window that findRecurrence did NOT count only because a match_on value is spelled differently (the CLI's
+// near_recurrence). They are listed for the reviewer and never counted: two spellings may be two pieces of equipment.
+export function nearRecurrence(f, history) {
+  if (!history || unmatchedKeys(f).length) return [];
+  const keys = RULES.recurrence.match_on, mine = keys.map(k => String(f[k] || "").trim()), loose = mine.map(spellingKey);
+  const cut = new Date(f.today + "T00:00:00Z"); cut.setUTCDate(cut.getUTCDate() - RULES.recurrence.window_days);
+  const cutoff = cut.toISOString().slice(0, 10);
+  return history.rows.filter(r => {
+    if (!(r.opened >= cutoff && r.opened <= f.today && r.dev_id !== f.id.trim())) return false;
+    const theirs = keys.map(k => (r[k] || "").trim());
+    return theirs.every(Boolean) && theirs.some((v, j) => v !== mine[j]) && theirs.every((v, j) => spellingKey(v) === loose[j]);
+  }).sort((a, b) => a.opened < b.opened ? 1 : -1);
+}
+export function nearKeys(f, near) { return RULES.recurrence.match_on.filter(k => near.some(r => (r[k] || "").trim() !== String(f[k] || "").trim())); }
+// The words after the grade in the summary, CSV and mail: the CLI's summary.grade_text.
+export function gradeCaveat(p) { return p.near && p.near.length && hasRecTrigger() ? "반복 기준 확인 필요" : p.note ? "반복 기준 미평가" : ""; }
+export function recurrenceText(look) { return look.checked ? look.rec.length + (look.near.length ? " (+표기만 다른 " + look.near.length + ")" : "") : "조회 안 함"; }
 export function matchedTriggers(f, n) {
   const hits = [];
   RULES.levels.forEach(l => (RULES.classes[l.id] || []).forEach(t => {
@@ -493,7 +515,7 @@ export function matchedTriggers(f, n) {
 }
 const UNCHECKED = "반복성 조회를 하지 않음(";
 const OTHER_NONE = "그 밖의 분류 기준에는 해당 없음 (보고자 입력 기준) — 검토자 확인 필요";
-export function classify(f, rec, recChecked, history) {
+export function classify(f, rec, recChecked, history, near = []) {
   const hits = matchedTriggers(f, rec.length);
   let level = RULES.default_level, reasons = [RULES.default_reason];
   if (hits.length) { level = hits[0][0]; reasons = hits.filter(h => h[0] === level).map(h => h[1]); }
@@ -505,9 +527,15 @@ export function classify(f, rec, recChecked, history) {
     reasons = level === RULES.default_level ? [n, OTHER_NONE] : reasons.concat([n]);
     note = " (반복 기준 미평가 — 반복성 조회를 하지 않음)";
   }
+  if (near.length && hasRecTrigger()) {
+    const labels = nearKeys(f, near).map(k => MATCH_LABEL[k]).join("·");
+    const n = "반복 건 확인 필요 — 이력에서 " + labels + " 표기만 다른 건 " + near.length + "건은 세지 않았습니다 (같은 " + labels + "이면 반복 건 " + (rec.length + near.length) + "건). 검토자 확인 필요";
+    reasons = level === RULES.default_level ? [n, OTHER_NONE] : reasons.concat([n]);
+    note = " (반복 기준 확인 필요 — 이력에 표기만 다른 건 " + near.length + "건)";
+  }
   const used = new Set(Object.values(RULES.classes).flat().filter(t => "equals" in t).map(t => t.field));
   const unused = RULES.required_flags.filter(k => f.flags[k] === true && !used.has(k) && k !== "regulatory_report_required");
-  return { level, reasons, lower, note, unused };
+  return { level, reasons, lower, note, unused, near };
 }
 // The recurrence lookup for one form: done or not, and why not.
 export function lookup(f, history) {
@@ -515,13 +543,13 @@ export function lookup(f, history) {
   const blocked = historyBlocked(f, history);
   const checked = !!history && !blocked && keys.length === 0 && isISODate(f.today);
   const why = checked ? "" : !history ? "이력 파일 없음" : blocked ? "합성 이력" : keys.length ? keys.map(k => MATCH_LABEL[k]).join("·") + " 미기재" : "초안 생성일 형식 오류";
-  return { checked, rec: checked ? findRecurrence(f, history) : [], why };
+  return { checked, rec: checked ? findRecurrence(f, history) : [], near: checked ? nearRecurrence(f, history) : [], why };
 }
 // The tool's proposal, or null while any risk question is unanswered (an empty answer is never read as "no").
 export function proposal(f, history) {
   if (missingRequired(f).flags.length) return null;
   const look = lookup(f, history);
-  return Object.assign(classify(f, look.rec, look.checked, history), { checked: look.checked, rec: look.rec, why: look.why });
+  return Object.assign(classify(f, look.rec, look.checked, history, look.near), { checked: look.checked, rec: look.rec, why: look.why });
 }
 export function plan(f) {
   const focus = FOCUS[f.category] || [];
@@ -537,8 +565,8 @@ const BL = () => ({ t: TBD, blank: true, b: true });
 const BOX = () => ({ t: "☐", box: true, b: true });
 export async function buildModel(f, history) {
   const recChecked = !!history && unmatchedKeys(f).length === 0;
-  const rec = recChecked ? findRecurrence(f, history) : [];
-  const c = classify(f, rec, recChecked, history);
+  const rec = recChecked ? findRecurrence(f, history) : [], near = recChecked ? nearRecurrence(f, history) : [];
+  const c = classify(f, rec, recChecked, history, near);
   const window = "최근 " + RULES.recurrence.window_days + "일";
   const match = RULES.recurrence.match_on.map(k => MATCH_LABEL[k]).join("·");
   const formSha = await sha256(canonical(f));
@@ -591,7 +619,14 @@ export async function buildModel(f, history) {
   } else if (rec.length) {
     B_.push({ k: "p", runs: [T(window + " 내 동일 " + match + " 건 " + rec.length + "건 (목록만 표시, 원인 연관성은 판단하지 않음):")] });
     B_.push({ k: "table", head: ["번호", "개설일", "등급"], rows: rec.map(r => [[U(r.dev_id)], [U(r.opened)], [U(r.final_class)]]) });
-  } else B_.push({ k: "p", runs: [T(window + " 내 동일 " + match + " 건 없음.")] });
+  } else B_.push({ k: "p", runs: [T(window + " 내 " + (near.length ? "표기까지 같은 " : "동일 ") + match + " 건 없음.")] });
+  if (near.length) {
+    const diff = nearKeys(f, near), labels = diff.map(k => MATCH_LABEL[k]).join("·");
+    const mine = diff.flatMap((k, j) => (j ? [T(", ")] : []).concat([T(MATCH_LABEL[k] + " "), U(String(f[k] || "").trim())]));
+    B_.push({ k: "p", runs: [B("표기만 다른 이력 " + near.length + "건은 반복 건으로 세지 않았습니다"), T(" — 양식 값("), ...mine, T(")과 " + SPELLING_GAPS_TEXT + "만 다릅니다:")] });
+    B_.push({ k: "table", head: ["번호", "개설일"].concat(diff.map(k => MATCH_LABEL[k]), ["등급"]), rows: near.map(r => [[U(r.dev_id)], [U(r.opened)]].concat(diff.map(k => [U(r[k] || "")]), [[U(r.final_class)]])) });
+    B_.push({ k: "ul", items: [[BL(), T(" 같은 " + labels + "인지 확인 — 같다면 양식 값을 이력 표기대로 고쳐 초안을 다시 만들 것")]] });
+  }
   if (history && history.rows.some(r => r.dev_id === f.id.trim())) B_.push({ k: "p", runs: [T("※ 이력 파일에 이번 deviation("), U(f.id), T(") 자체가 있어 반복 건에서 제외했습니다.")] });
   B_.push({ k: "h2", runs: [T("5. 조사 계획 (6M)")] });
   B_.push({ k: "table", head: ["구분", "확인할 것", "조사 결과"], rows: plan(f).map(([k, v]) => [[T(k)], [T(v)], [BL()]]) });
@@ -882,7 +917,7 @@ export function guardCell(v) {
 // to be "other" than, and reads as the rules' default reason. Drafts, copy and CSV keep every sentence as the CLI writes it.
 export function screenReasons(p) {
   if (!p) return [];
-  if (!p.note) return p.reasons;
+  if (!p.note || !p.reasons.some(r => r.startsWith(UNCHECKED))) return p.reasons;
   const out = p.reasons.filter(r => !r.startsWith(UNCHECKED)).map(r => r === OTHER_NONE ? RULES.default_reason : r);
   return out.length ? out : [RULES.default_reason];
 }
@@ -890,9 +925,9 @@ export function summaryRows(items) {
   return items.map(i => {
     const f = i.form, ok = !i.errs.length && i.prop;
     return [f.id, f.title,
-      ok ? levelLabel(i.prop.level) + " (제안" + (i.prop.note ? ", 반복 기준 미평가" : "") + ")" : "",
+      ok ? levelLabel(i.prop.level) + " (제안" + (gradeCaveat(i.prop) ? ", " + gradeCaveat(i.prop) : "") + ")" : "",
       ok ? i.prop.reasons.join("; ") : "",
-      ok ? (i.look.checked ? String(i.look.rec.length) : "조회 안 함") : "",
+      ok ? recurrenceText(i.look) : "",
       (f.detected_at || "").replace("T", " "), i.due || "",
       i.errs.map(e => e.text).join(" / ")];
   });
@@ -913,9 +948,9 @@ export function mailSummary(item, dueDays) {
     "[Deviation 초안] " + f.id + " · " + f.title,
     "발견: " + f.detected_at.replace("T", " ") + " · " + f.site + " / " + f.area + (f.equipment_id.trim() ? " · " + f.equipment_id : ""),
     "제품 / 배치: " + f.product + " / " + f.batch,
-    "도구 제안 등급: " + levelLabel(p.level) + " (제안, QA 확정 전)" + (p.note ? " · 반복 기준 미평가" : ""),
+    "도구 제안 등급: " + levelLabel(p.level) + " (제안, QA 확정 전)" + (gradeCaveat(p) ? " · " + gradeCaveat(p) : ""),
     "근거: " + p.reasons.join("; "),
-    "반복 건 (최근 " + RULES.recurrence.window_days + "일): " + (item.look.checked ? item.look.rec.length + "건" : "조회 안 함 (" + item.look.why + ")"),
+    "반복 건 (최근 " + RULES.recurrence.window_days + "일): " + (item.look.checked ? item.look.rec.length + "건" + (item.look.near.length ? " (표기만 다른 " + item.look.near.length + "건은 세지 않음)" : "") : "조회 안 함 (" + item.look.why + ")"),
     "보고 기한: " + (item.due ? item.due + " (발견일 + " + dueDays + "일, 설정값)" : "미정"),
     "즉시 조치: " + f.immediate_actions.replace(/\s*\r?\n\s*/g, " "),
     "담당자 작성 필요: " + JUDGEMENT_FIELDS.join(", "),

@@ -579,7 +579,8 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     const rows = list.map(i => h("tr", { class: "click", tabindex: "0", onclick: () => openEditor(i.d.uid, 6), onkeydown: e => { if (e.key === "Enter") openEditor(i.d.uid, 6); } },
       h("td", { class: "num key", text: i.form.id || "번호 미입력" }), h("td", { "data-label": "설비", text: i.form.equipment_id || "—" }), h("td", { "data-label": "분류", text: catLabel(i.form.category) }),
       h("td", { "data-label": "이력", text: i.hist ? i.hist.name : "없음" }),
-      h("td", { "data-label": "결과" }, i.look.checked ? (i.look.rec.length ? h("b", { text: i.look.rec.length + "건" }) : "없음") : "조회 안 함 · " + i.look.why)));
+      h("td", { "data-label": "결과" }, i.look.checked ? (i.look.rec.length ? h("b", { text: i.look.rec.length + "건" }) : "없음") : "조회 안 함 · " + i.look.why,
+        i.look.near.length ? h("span", { class: "sub", text: "표기만 다른 " + i.look.near.length + "건 · 세지 않음" }) : null)));
     fill($("#view"), 
       h("div", { class: "title-row" }, h("h1", { text: "반복성 조회" }), h("span", { class: "count", text: "반복 건 있음 " + list.filter(i => i.look.checked && i.look.rec.length).length + "건" })),
       historyPanel(),
@@ -597,7 +598,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
           h("td", { class: "num key" + (id ? "" : " muted"), text: id || "번호 미입력" }),
           h("td", { "data-label": "제목" }, h("span", { class: title ? "" : "muted", text: title || "제목 없음" }),
             fix ? h("span", { class: "sub fix", text: "보완 필요 · " + fix }) : why ? h("span", { class: "sub", text: E.screenReasons(i.prop).join("; ") }) : null),
-          h("td", { "data-label": "제안 등급" }, gradeChip(i), i.prop && !i.errs.length && i.prop.note ? h("span", { class: "sub", text: "반복 기준 미평가" }) : null),
+          h("td", { "data-label": "제안 등급" }, gradeChip(i), i.prop && !i.errs.length && E.gradeCaveat(i.prop) ? h("span", { class: "sub", text: E.gradeCaveat(i.prop) }) : null),
           h("td", { class: "num", "data-label": "반복 건", text: rec === "" ? "" : /^\d+$/.test(rec) ? rec + "건" : rec }),
           h("td", { class: "num", "data-label": "보고 기한" }, due ? h("span", {}, i.status !== "done" && i.dd !== null ? h("b", { class: ddClass(i.dd), text: E.ddayLabel(i.dd) + " · " }) : null, due) : h("span", { class: "muted", text: "기한 미정" }),
             found ? h("span", { class: "sub", text: "발견 " + found }) : null),
@@ -775,12 +776,34 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
         h("dl", { class: "kv", id: "f-recurrence" },
           h("dt", { text: "이력" }), h("dd", { text: i.hist ? i.hist.name + " · " + i.hist.rows.length + "건" + (i.hist.synthetic ? " · 합성" : "") : "없음" }),
           h("dt", { text: "기준" }), h("dd", { text: [f.site || "사업장 미기재", f.equipment_id || "설비 미기재", f.category ? catLabel(f.category) : "유형 미기재"].join(" · ") + " · 최근 " + E.RULES.recurrence.window_days + "일" }),
-          h("dt", { text: "결과" }), h("dd", {}, h("b", { text: L.checked ? (L.rec.length ? "반복 건 " + L.rec.length + "건" : "같은 건 없음") : "조회 안 함 · " + L.why }))),
+          h("dt", { text: "결과" }), h("dd", {}, h("b", { text: L.checked ? (L.rec.length ? "반복 건 " + L.rec.length + "건" : L.near.length ? "표기까지 같은 건 없음" : "같은 건 없음") : "조회 안 함 · " + L.why }))),
         L.rec.length ? h("div", { class: "tw" }, h("table", {}, h("thead", {}, h("tr", {}, ["번호", "개설일", "등급"].map(t => h("th", { text: t })))),
           h("tbody", {}, L.rec.map(r => h("tr", {}, h("td", { class: "num", text: r.dev_id }), h("td", { class: "num", text: r.opened }), h("td", { text: r.final_class })))))) : null,
+        L.near.length ? nearBox(d, L.near) : null,
         h("div", { class: "row" }, historyInput(), h("button", { type: "button", class: "btn quiet", onclick: () => setView("recurrence") }, "이력 관리"))];
     }
     return [h("div", { class: "fields" }, field(d, "today", { type: "date" }))];
+  }
+  // History rows left out only because the site or equipment is spelled differently (E.nearRecurrence). The page never
+  // counts them; it shows them and offers to write the form's value as the history spells it, which the user decides.
+  function nearBox(d, near) {
+    const f = d.form, keys = E.nearKeys(f, near), labels = keys.map(k => E.MATCH_LABEL[k]).join("·");
+    const cols = keys.map(k => E.MATCH_LABEL[k]), eul = w => w + ((w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? "을" : "를");
+    const fixes = keys.flatMap(k => [...new Set(near.map(r => (r[k] || "").trim()).filter(v => v !== f[k].trim()))].slice(0, 3).map(v => [k, v]));
+    return h("div", { class: "heads-up", id: "f-near", role: "note" },
+      h("b", { text: "표기만 다른 이력 " + near.length + "건은 반복 건으로 세지 않았습니다" }),
+      // Values in quotes and as typed (two spaces stay two): otherwise 'Plant  A' and 'Plant A' look the same here.
+      h("span", {}, "양식 값(", keys.flatMap((k, j) => [j ? ", " : "", E.MATCH_LABEL[k] + " ", h("span", { class: "val", text: "'" + f[k].trim() + "'" })]),
+        ")과 " + E.SPELLING_GAPS_TEXT + "만 다릅니다. 같은 " + labels + "이면 이력 표기로 바꾸십시오. 다른 " + labels + "이면 그대로 둡니다."),
+      h("div", { class: "row" }, fixes.map(([k, v]) => h("button", { type: "button", class: "btn", onclick: () => {
+        f[k] = v;
+        const el = document.getElementById("f-" + k); if (el) el.value = v;
+        edited(d);
+        toast(eul(E.MATCH_LABEL[k]) + " 이력 표기 " + v + "(으)로 바꿈");
+      } }, h("span", {}, eul(E.MATCH_LABEL[k]) + " ", h("span", { class: "val", text: "'" + v + "'" }), "(으)로 바꾸기")))),
+      h("div", { class: "tw" }, h("table", { class: "stack-sm" }, h("thead", {}, h("tr", {}, ["번호", "개설일"].concat(cols, ["등급"]).map(t => h("th", { text: t })))),
+        h("tbody", {}, near.map(r => h("tr", {}, h("td", { class: "num key", text: r.dev_id }), h("td", { class: "num", "data-label": "개설일", text: r.opened }),
+          keys.map(k => h("td", { "data-label": E.MATCH_LABEL[k] }, h("span", { class: "val", text: "'" + r[k] + "'" }))), h("td", { "data-label": "등급", text: r.final_class })))))));
   }
   function renderAside(d) {
     const box = $("#e-aside"); if (!box) return;
@@ -900,7 +923,7 @@ import { SAMPLE_FORMS, SAMPLE_HISTORY, TEMPLATE_COMMENTS } from "./sample.js";
     openDrawer("미리보기", exp, [
       h("div", { class: "sumline" }, gradeChip(i, " (제안)"), h("span", { text: "판단 칸 " + m.blanks + "곳 비움" }), h("span", { class: "chip human", text: "담당자 작성" }),
         m.boxes ? h("span", { text: "검토자 확인 " + m.boxes + "항목" }) : null,
-        h("span", { text: i.look.checked ? "반복 건 " + i.look.rec.length + "건" : "반복성 조회 안 함" }), i.due ? h("span", { text: "보고 기한 " + i.due }) : null),
+        h("span", { text: i.look.checked ? "반복 건 " + i.look.rec.length + "건" + (i.look.near.length ? " · 표기만 다른 " + i.look.near.length + "건 세지 않음" : "") : "반복성 조회 안 함" }), i.due ? h("span", { text: "보고 기한 " + i.due }) : null),
       docView(m)]);
   }
 
