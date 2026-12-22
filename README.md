@@ -8,6 +8,10 @@
 
 **설치 없이 보기:** [포트폴리오 · 사용 매뉴얼](https://claude.ai/artifact/JRwvrDSjHnUZkVhtS1y8i5) · [브라우저 화면 (Deviation 초안 데스크)](https://claude.ai/artifact/VJ8bu7udsNNDWp5wUyrzbt)
 
+![48초 데모: 합성 예시 → 초안 열기 → 제안 등급과 근거 → 사람이 쓰는 판단 칸 → 미리보기 → Word 초안](docs/demo.gif)
+
+같은 영상의 1920×1080 판: [docs/demo.mp4](docs/demo.mp4). 실제 페이지(`web/dist/local.html`)를 헤드리스 Chrome에서 조작해 찍었고 사례는 합성 예시다. Word 저장 장면은 claude.ai 화면이 주는 저장 기능 자리에 녹화용 대역을 넣어 찍었다(파일은 페이지가 만든 것 그대로).
+
 ```
 양식 입력(YAML) → 검증 → 분류 제안 + 반복성 조회 + 조사 계획 → 초안(Markdown / Word) → 사람이 검토·승인(QMS)
 ```
