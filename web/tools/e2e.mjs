@@ -598,7 +598,7 @@ await job("내보내기: 요약표 복사와 CSV, 메일용 요약", async () =>
   assert.deepEqual(sum.head, ["Deviation 번호", "제목 · 제안 근거", "제안 등급", "반복 건", "보고 기한 · 발견", "파일"]);
   assert.equal(sum.fits, true, "summary table fits its box"); assert.ok(sum.btnRight <= sum.vw, "row button on screen");
   assert.equal(sum.r1[0], "DEV-2026-2201"); assert.ok(sum.r1[1].startsWith("Protein A 크로마토그래피 용출 pH 상한 이탈 | 주요 공정 변수(CPP) 기준 이탈"));
-  assert.deepEqual(sum.r1.slice(2, 4), ["MAJOR 제안", "5건"]); assert.ok(/^D-\d+ · 2026-12-21 \| 발견 2026-11-21 14:20$/.test(sum.r1[4]), sum.r1[4]);
+  assert.deepEqual(sum.r1.slice(2, 4), ["MAJOR 제안", "5건"]); assert.ok(/^(D-\d+|D-DAY|D\+\d+) · 2026-12-21 \| 발견 2026-11-21 14:20$/.test(sum.r1[4]), sum.r1[4]);   // the sample is due 2026-12-21: before, on and after that day
   assert.deepEqual(sum.r4.slice(0, 4), ["DEV-2026-2204", "WFI 루프 TOC 경고 수준 초과 | 보완 필요 · 필수 항목 누락: 발견자", "빠짐 · 발견자", ""]); assert.equal(sum.r4[5], "보완");
   assert.equal(sum.blank[0], "번호 미입력"); assert.ok(sum.blank[1].startsWith("제목 없음 | 보완 필요 · 필수 항목 누락: Deviation 번호"));
   await click('button:has-text("표 복사")');
